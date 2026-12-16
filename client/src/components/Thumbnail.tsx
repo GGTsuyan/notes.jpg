@@ -61,7 +61,7 @@ function PdfThumbnail({ item, alt, onPageCount }: ThumbnailProps) {
   return (
     <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-ink-subtle">
       <FileText size={22} strokeWidth={ICON_STROKE} aria-hidden="true" />
-      <span className="text-xs">
+      <span className="text-micro">
         {pdf.status === 'loading' ? 'Rendering preview…' : 'Preview unavailable'}
       </span>
     </div>

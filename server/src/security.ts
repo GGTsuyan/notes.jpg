@@ -10,7 +10,7 @@ import helmet from 'helmet';
  *
  * - img-src blob: data:   page thumbnails are object URLs; Vite may inline tiny assets.
  * - worker-src 'self'     the pdf.js worker is a bundled same-origin file.
- * - font-src 'self' data: Inter is bundled by @fontsource (no CDN).
+ * - font-src 'self' data: Geist and Instrument Serif are bundled by @fontsource (no CDN).
  * - frame-ancestors 'none' + X-Frame-Options DENY: no clickjacking.
  *
  * The Vite DEV server (port 5173) doesn't send these headers (HMR needs inline scripts); the

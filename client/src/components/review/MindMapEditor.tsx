@@ -7,8 +7,7 @@ import { ICON_STROKE } from '../ui';
 import { useEditor } from './editorContext';
 import { AddButton, RowActions, TextField } from './fields';
 
-const smallButton =
-  'inline-flex size-8 items-center justify-center rounded-md text-ink-subtle transition-colors duration-150 hover:bg-black/[0.05] hover:text-ink disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent';
+const smallButton = 'btn-icon size-8 pointer-coarse:size-11';
 
 function LimitedButton({
   label,
@@ -60,7 +59,7 @@ export function MindMapEditor({ root }: { root: MindMapNode }) {
         maxLength={LIMITS.label}
         required
         onChange={(label) => edit({ type: 'renameNode', nodeId: root.id, label })}
-        inputClassName="text-[17px] font-semibold tracking-tight"
+        inputClassName="text-heading font-semibold tracking-tight"
       />
       {root.children.length > 0 ? (
         <ul
@@ -79,12 +78,12 @@ export function MindMapEditor({ root }: { root: MindMapNode }) {
           ))}
         </ul>
       ) : (
-        <p className="py-4 text-[14px] text-ink-subtle">No branches yet.</p>
+        <p className="py-4 text-ui text-ink-subtle">No branches yet.</p>
       )}
       <AddButton onClick={addBranch} className="mt-3" disabledReason={rootAbilities.addChildReason}>
         Add branch
       </AddButton>
-      <p className="mt-4 text-[12.5px] text-ink-subtle">
+      <p className="mt-4 text-micro text-ink-subtle">
         {total} of {LIMITS.maxMindMapNodes} nodes · up to {LIMITS.mindMapMaxDepth} levels and{' '}
         {LIMITS.maxMindMapChildren} branches per node
       </p>

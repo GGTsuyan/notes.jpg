@@ -26,17 +26,27 @@ export function DropZone({ onFiles, limits }: DropZoneProps) {
       {...handlers}
       onClick={openPicker}
       data-dragging={isOver || undefined}
-      className={`flex w-full cursor-pointer flex-col items-center rounded-lg border border-dashed px-6 py-8 text-center transition-colors duration-150 sm:py-12 ${
-        isOver ? 'border-ink bg-black/[0.025]' : 'border-[#d6d5d0] hover:border-[#bdbcb6]'
+      className={`group flex w-full cursor-pointer flex-col items-center rounded-lg border border-dashed px-6 py-10 text-center transition-colors duration-150 sm:py-14 ${
+        isOver
+          ? 'border-ink bg-sunken'
+          : 'border-line-strong bg-surface hover:border-ink-subtle hover:bg-surface'
       }`}
     >
-      <Upload size={22} strokeWidth={ICON_STROKE} aria-hidden="true" className="text-ink-muted" />
-      <p className="mt-3 text-[15px] text-ink">
+      <span
+        aria-hidden="true"
+        className={`inline-flex size-11 items-center justify-center rounded-md transition-colors duration-150 ${
+          isOver ? 'bg-ink text-paper' : 'bg-sunken text-ink-muted group-hover:text-ink'
+        }`}
+      >
+        <Upload size={20} strokeWidth={ICON_STROKE} />
+      </span>
+      <p className="mt-4 text-heading font-medium text-ink">
         {isOver ? 'Drop to add your notes' : 'Drag photos or PDFs of your notes here'}
       </p>
+      <p className="mt-1 text-small text-ink-subtle">or</p>
       <button
         type="button"
-        className={`${primaryButton} mt-5`}
+        className={`${primaryButton} mt-3`}
         aria-describedby={hintId}
         onClick={(e) => {
           e.stopPropagation();
@@ -45,7 +55,7 @@ export function DropZone({ onFiles, limits }: DropZoneProps) {
       >
         Choose files
       </button>
-      <p id={hintId} className="mt-4 text-[13px] text-ink-subtle">
+      <p id={hintId} className="mt-5 text-small text-ink-subtle">
         JPG, PNG or PDF · up to {limits.maxFiles} files · {formatBytes(limits.maxFileBytes)} each
       </p>
       <input

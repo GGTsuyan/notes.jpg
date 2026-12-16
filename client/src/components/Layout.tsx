@@ -1,27 +1,38 @@
 import { Link, Outlet, useLocation } from 'react-router';
+import { useSession } from '../state/context';
+import { BrandMark } from './BrandMark';
 import { Steps } from './Steps';
 
 const STEP_PATHS = new Set(['/preview', '/review', '/export']);
 
 export function Layout() {
   const { pathname } = useLocation();
+  const { state } = useSession();
   const showSteps = STEP_PATHS.has(pathname);
+  const reachable = {
+    '/': true,
+    '/preview': state.files.length > 0,
+    '/review': state.studyData !== null,
+    '/export': state.studyData !== null,
+  };
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-3 sm:px-8 sm:py-4">
-        <Link to="/" className="text-[15px] font-semibold tracking-tight text-ink">
-          notes.jpg
+      <header className="mx-auto flex h-14 w-full max-w-page items-center justify-between gap-4 px-5 sm:h-16 sm:px-8">
+        <Link to="/" className="-ml-1 inline-flex h-11 items-center rounded-md px-1">
+          <BrandMark />
         </Link>
-        {showSteps ? <Steps pathname={pathname} /> : null}
+        {showSteps ? <Steps pathname={pathname} reachable={reachable} /> : null}
       </header>
-      <main className="flex flex-1 flex-col px-5 sm:px-8">
+      <main className="mx-auto flex w-full max-w-page flex-1 flex-col px-5 sm:px-8">
         <Outlet />
       </main>
-      <footer className="px-5 py-4 text-[12.5px] text-ink-subtle sm:px-8">
-        <Link to="/about" className="underline-offset-4 hover:text-ink hover:underline">
-          Privacy and limits
-        </Link>
-      </footer>
+      {pathname === '/about' ? null : (
+        <footer className="mx-auto flex w-full max-w-page items-center px-5 pt-2 pb-6 sm:px-8">
+          <Link to="/about" className="link">
+            Privacy and limits
+          </Link>
+        </footer>
+      )}
     </div>
   );
 }

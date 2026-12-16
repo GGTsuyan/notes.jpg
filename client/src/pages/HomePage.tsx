@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { DropZone } from '../components/DropZone';
 import { ErrorList } from '../components/ErrorList';
-import { ICON_STROKE, secondaryButton, textLink } from '../components/ui';
+import { ICON_STROKE, smallGhostButton, smallSecondaryButton, textLink } from '../components/ui';
 import { ApiError } from '../lib/api';
 import { OPEN_FILE_ACCEPT, splitExports } from '../lib/exportFiles';
 import { validateFiles } from '../lib/validation';
@@ -69,15 +69,15 @@ export function HomePage() {
   const fileCount = state.files.length;
 
   return (
-    <section className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center pt-6 pb-16 text-center sm:pb-24">
-      <h1 className="text-[30px] leading-[1.1] font-semibold tracking-tight text-balance sm:text-[44px]">
+    <section className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center pt-4 pb-16 text-center sm:pb-28">
+      <h1 className="font-serif text-display font-normal text-balance">
         Your notes, ready to study.
       </h1>
-      <p className="mt-3 text-[15px] text-pretty text-ink-muted sm:text-base">
+      <p className="mt-4 max-w-md text-body text-pretty text-ink-muted">
         Turn your handwritten notes into useful study materials.
       </p>
 
-      <div className="mt-8 w-full">
+      <div className="mt-10 w-full">
         <DropZone onFiles={(files) => void handleFiles(files)} limits={limits} />
       </div>
 
@@ -87,19 +87,19 @@ export function HomePage() {
           role="group"
           aria-labelledby="replace-draft-title"
           data-testid="replace-draft"
-          className="mt-5 w-full rounded-md border border-line p-4 text-left"
+          className="panel mt-5 w-full p-4 text-left"
         >
-          <p id="replace-draft-title" className="text-[14px] text-ink">
+          <p id="replace-draft-title" className="text-ui text-ink">
             Opening “{pendingOpen.name}” replaces the notes you’re editing, “
             {state.studyData.title.trim() || 'Untitled notes'}”.
           </p>
-          <p className="mt-1 text-[13px] text-ink-muted">
+          <p className="mt-1 text-small text-ink-muted">
             Download them first if you want to keep them.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button
               type="button"
-              className={`${secondaryButton} h-9 px-4 text-[14px]`}
+              className={smallSecondaryButton}
               onClick={() => {
                 const file = pendingOpen;
                 setPendingOpen(null);
@@ -108,21 +108,17 @@ export function HomePage() {
             >
               Replace and open
             </button>
-            <button
-              type="button"
-              className={`${textLink} h-9 px-2`}
-              onClick={() => setPendingOpen(null)}
-            >
+            <button type="button" className={smallGhostButton} onClick={() => setPendingOpen(null)}>
               Keep editing
             </button>
           </div>
         </div>
       ) : null}
-      <p aria-live="polite" className="mt-3 text-[14px] text-ink-muted">
+      <p aria-live="polite" className="mt-3 text-small text-ink-muted empty:hidden">
         {opening ? `Opening ${opening}…` : ''}
       </p>
 
-      <div className="mt-3 flex flex-col items-center gap-3">
+      <div className="mt-4 flex flex-col items-center gap-1">
         {fileCount > 0 ? (
           <Link to="/preview" className={textLink}>
             Continue with {fileCount} {fileCount === 1 ? 'file' : 'files'}
@@ -159,7 +155,7 @@ export function HomePage() {
         />
       </div>
 
-      <p className="mt-8 max-w-md text-[12.5px] leading-relaxed text-pretty text-ink-subtle">
+      <p className="mt-8 max-w-md text-small text-pretty text-ink-subtle">
         Please don’t upload anything sensitive.
       </p>
     </section>

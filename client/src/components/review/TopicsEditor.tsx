@@ -40,7 +40,7 @@ export function TopicsEditor({ topics }: { topics: Topic[] }) {
                 maxLength={LIMITS.title}
                 required
                 onChange={(title) => edit({ type: 'updateTopic', id: topic.id, title })}
-                inputClassName="text-[16px] font-semibold tracking-tight"
+                inputClassName="text-body font-semibold tracking-tight"
                 className="flex-1"
               />
               <RowActions
@@ -64,7 +64,7 @@ export function TopicsEditor({ topics }: { topics: Topic[] }) {
               value={topic.summary}
               maxLength={LIMITS.longText}
               onChange={(summary) => edit({ type: 'updateTopic', id: topic.id, summary })}
-              inputClassName="text-[14px] leading-relaxed text-ink-muted"
+              inputClassName="text-ui leading-relaxed text-ink-muted"
               className="mt-2"
             />
             <KeyPoints topic={topic} />
@@ -90,7 +90,7 @@ function KeyPoints({ topic }: { topic: Topic }) {
 
   return (
     <div className="mt-2">
-      <p className="text-[12px] font-medium text-ink-subtle" id={`edit-topic-${topic.id}-points`}>
+      <p className="text-micro font-medium text-ink-subtle" id={`edit-topic-${topic.id}-points`}>
         Key points
       </p>
       {points.length > 0 ? (

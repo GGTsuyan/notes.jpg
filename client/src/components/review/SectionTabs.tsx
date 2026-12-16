@@ -37,11 +37,11 @@ export function SectionTabs<T extends string>({
   };
 
   return (
-    <div className="sticky top-0 z-10 -mx-5 overflow-x-auto bg-paper px-5 sm:mx-0 sm:px-0">
+    <div className="sticky top-0 z-10 -mx-5 overflow-x-auto bg-paper px-5 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
       <div
         role="tablist"
         aria-label="Sections"
-        className="flex min-w-max gap-5 border-b border-line"
+        className="flex min-w-max gap-6 border-b border-line"
       >
         {tabs.map((tab, index) => {
           const selected = tab.id === active;
@@ -59,7 +59,7 @@ export function SectionTabs<T extends string>({
               tabIndex={selected ? 0 : -1}
               onClick={() => onChange(tab.id)}
               onKeyDown={(e) => onKeyDown(e, index)}
-              className={`-mb-px border-b py-2.5 text-[13.5px] whitespace-nowrap transition-[color] duration-150 ${
+              className={`-mb-px inline-flex h-11 items-center border-b-2 text-ui whitespace-nowrap transition-colors duration-150 ${
                 selected
                   ? 'border-ink font-medium text-ink'
                   : 'border-transparent text-ink-muted hover:text-ink'
@@ -73,7 +73,7 @@ export function SectionTabs<T extends string>({
                 <>
                   <span
                     aria-hidden="true"
-                    className="ml-1.5 inline-block size-1.5 -translate-y-px rounded-full bg-[#c2410c] align-middle"
+                    className="ml-1.5 inline-block size-1.5 -translate-y-px rounded-full bg-danger align-middle"
                   />
                   <span className="sr-only"> (has empty fields)</span>
                 </>

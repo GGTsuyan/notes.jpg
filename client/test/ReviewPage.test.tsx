@@ -26,7 +26,7 @@ describe('ReviewPage', () => {
     await openCards(user);
     expect(screen.getByLabelText('Document title')).toHaveValue('Biology Notes: Cells');
     expect(screen.getByLabelText('Subject')).toHaveValue('Biology');
-    expect(screen.getByText('· 2 pages · en')).toBeInTheDocument();
+    expect(screen.getByText('2 pages · en')).toBeInTheDocument();
     expect(screen.getByText('An arrow on page 2 was hard to read.')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /^Summary\s*2$/ })).toHaveAttribute(
       'aria-selected',

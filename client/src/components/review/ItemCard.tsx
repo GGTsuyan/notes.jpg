@@ -62,16 +62,13 @@ export function ItemCard({
 
   if (open) {
     return (
-      <li
-        aria-label={label}
-        className="col-span-full rounded-lg border border-[#cfcec8] bg-white/40 p-3 sm:p-4"
-      >
-        <div className="-mt-1 mb-1 flex justify-end">
+      <li aria-label={label} className="rise panel col-span-full border-line-strong p-4 sm:p-5">
+        <div className="-mt-2 -mr-2 mb-1 flex justify-end">
           <button
             type="button"
             onClick={() => setOpen(false)}
             aria-label={`Close ${label}`}
-            className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-[13px] text-ink-muted transition-colors hover:bg-black/[0.05] hover:text-ink"
+            className="btn btn-ghost btn-sm"
           >
             <ChevronUp size={15} strokeWidth={ICON_STROKE} aria-hidden="true" />
             Done
@@ -88,29 +85,29 @@ export function ItemCard({
         type="button"
         onClick={() => setOpen(true)}
         aria-label={`Edit ${label}: ${shownTitle}`}
-        className="flex h-full min-h-[6.5rem] w-full flex-col rounded-lg border border-line p-3 text-left transition-colors duration-150 hover:border-[#cfcec8] hover:bg-black/[0.02]"
+        className="flex h-full min-h-28 w-full flex-col rounded-lg border border-line bg-surface p-3.5 text-left transition-colors duration-150 hover:border-line-strong hover:bg-sunken"
       >
-        <span className="flex items-center gap-1.5 text-[11.5px] text-ink-subtle tabular-nums">
+        <span className="flex items-center gap-1.5 text-micro text-ink-subtle tabular-nums">
           {number}
           {flagged ? (
             <>
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-[#c2410c]" />
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-danger" />
               <span className="sr-only">(has empty fields)</span>
             </>
           ) : null}
         </span>
-        <span className="mt-1 line-clamp-2 text-[14px] leading-snug font-medium text-ink">
+        <span className="mt-1.5 line-clamp-2 text-ui leading-snug font-medium text-ink">
           {shownTitle}
         </span>
         {preview ? (
-          <span className="mt-1 line-clamp-3 text-[12.5px] leading-snug text-ink-muted">
+          <span className="mt-1 line-clamp-3 text-small leading-snug text-ink-muted">
             {preview}
           </span>
         ) : null}
-        {meta ? <span className="mt-auto pt-2 text-[11.5px] text-ink-subtle">{meta}</span> : null}
+        {meta ? <span className="mt-auto pt-2 text-micro text-ink-subtle">{meta}</span> : null}
       </button>
     </li>
   );
 }
 
-export const cardGrid = 'grid grid-cols-2 gap-2.5 sm:grid-cols-3';
+export const cardGrid = 'grid grid-cols-2 gap-3 sm:grid-cols-3';

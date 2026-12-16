@@ -4,12 +4,6 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ICON_STROKE } from '../ui';
 import { useEditor } from './editorContext';
 
-/** Quiet underline input/textarea: a 1px line that darkens on focus. */
-const fieldBase =
-  'block w-full rounded-none border-0 border-b bg-transparent px-0 py-1.5 text-ink placeholder:text-[#b3b2ac] transition-colors duration-150 outline-none focus:border-ink focus-visible:outline-none';
-
-const ERROR_COLOR = 'text-[#9a3412]';
-
 const supportsFieldSizing =
   typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
     ? CSS.supports('field-sizing', 'content')
@@ -52,7 +46,7 @@ export function TextField({
   placeholder,
   errorName,
   variant = 'line',
-  inputClassName = 'text-[15px] leading-relaxed',
+  inputClassName = 'text-ui leading-relaxed',
   className = '',
 }: TextFieldProps) {
   const { revealIssues } = useEditor();
@@ -77,15 +71,12 @@ export function TextField({
     placeholder,
     'aria-invalid': showError || undefined,
     'aria-describedby': showError ? errorId : undefined,
-    className: `${fieldBase} ${showError ? 'border-[#c2410c]' : variant === 'quiet' ? 'border-transparent hover:border-line' : 'border-line hover:border-[#cfcec8]'} ${inputClassName}`,
+    className: `field ${variant === 'quiet' ? 'field-quiet' : ''} ${inputClassName}`,
   };
 
   return (
     <div className={`min-w-0 ${className}`}>
-      <label
-        htmlFor={id}
-        className={hideLabel ? 'sr-only' : 'block text-[12px] font-medium text-ink-subtle'}
-      >
+      <label htmlFor={id} className={hideLabel ? 'sr-only' : 'label block'}>
         {label}
       </label>
       {multiline ? (
@@ -110,7 +101,7 @@ export function TextField({
         />
       )}
       {showError ? (
-        <p id={errorId} className={`mt-1 text-[13px] ${ERROR_COLOR}`}>
+        <p id={errorId} className="mt-1 text-small text-danger">
           {errorName ?? label} can’t be empty.
         </p>
       ) : null}
@@ -137,9 +128,6 @@ interface RowActionsProps {
   buttonIds: (index: number) => string;
 }
 
-const actionButton =
-  'inline-flex items-center justify-center rounded-md text-ink-subtle transition-colors duration-150 hover:bg-black/[0.05] hover:text-ink disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent';
-
 export function RowActions({
   name,
   index,
@@ -159,7 +147,7 @@ export function RowActions({
     const dir = (delta === -1) !== atEdge ? 'up' : 'down';
     focusField(`${buttonIds(to)}-${dir}`);
   };
-  const btn = `${actionButton} ${size === 'sm' ? 'size-8' : 'size-9'}`;
+  const btn = `btn-icon text-ink-subtle ${size === 'sm' ? 'size-8 pointer-coarse:size-11' : ''}`;
   const iconSize = size === 'sm' ? 15 : 16;
   return (
     <div
@@ -226,14 +214,12 @@ export function AddButton({
         type="button"
         onClick={onClick}
         disabled={disabledReason !== null}
-        className="-ml-1 inline-flex h-9 items-center gap-1.5 rounded-md px-1 text-[14px] text-ink-muted transition-colors duration-150 hover:text-ink disabled:cursor-not-allowed disabled:text-ink-subtle disabled:opacity-60"
+        className="btn btn-ghost btn-sm -ml-3"
       >
         <Plus size={15} strokeWidth={ICON_STROKE} aria-hidden="true" />
         {children}
       </button>
-      {disabledReason ? (
-        <span className="text-[13px] text-ink-subtle">{disabledReason}</span>
-      ) : null}
+      {disabledReason ? <span className="text-small text-ink-subtle">{disabledReason}</span> : null}
     </div>
   );
 }
@@ -248,13 +234,13 @@ interface TopicSelectProps {
 /** Links an item to a topic ("No topic" unlinks). */
 export function TopicSelect({ id, value, topics, onChange }: TopicSelectProps) {
   return (
-    <div className="flex min-w-0 items-center gap-1.5 text-[13px] text-ink-subtle">
+    <div className="flex min-w-0 items-center gap-1.5 text-small text-ink-subtle">
       <label htmlFor={id}>Topic</label>
       <select
         id={id}
         value={value ?? ''}
         onChange={(e) => onChange(e.target.value === '' ? null : e.target.value)}
-        className="h-8 max-w-[11rem] min-w-0 cursor-pointer truncate rounded-md border-0 bg-transparent pr-1 text-[13px] text-ink-muted transition-colors duration-150 outline-none hover:bg-black/[0.04] hover:text-ink sm:max-w-[16rem]"
+        className="select max-w-[11rem] sm:max-w-[16rem]"
       >
         <option value="">None</option>
         {topics.map((t, i) => (
@@ -268,10 +254,10 @@ export function TopicSelect({ id, value, topics, onChange }: TopicSelectProps) {
 }
 
 export function EmptyNote({ children }: { children: ReactNode }) {
-  return <p className="py-8 text-[14px] text-ink-subtle">{children}</p>;
+  return <p className="py-10 text-center text-ui text-ink-subtle">{children}</p>;
 }
 
 /** Small index number shown at the start of a list item. */
 export function ItemNumber({ n }: { n: number }) {
-  return <span className="w-6 shrink-0 text-[13px] text-ink-subtle tabular-nums">{n}</span>;
+  return <span className="w-6 shrink-0 text-small text-ink-subtle tabular-nums">{n}</span>;
 }

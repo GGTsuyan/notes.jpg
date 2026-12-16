@@ -5,11 +5,14 @@ import { textLink } from '../components/ui';
 /** Short privacy + limitations page. Full versions: docs/PRIVACY.md and docs/LIMITATIONS.md. */
 export function AboutPage() {
   return (
-    <article className="mx-auto w-full max-w-2xl flex-1 pb-24 pt-6" data-testid="about-page">
-      <h1 className="text-2xl font-semibold tracking-tight">Privacy and limits</h1>
+    <article
+      className="mx-auto w-full max-w-2xl flex-1 pt-4 pb-20 sm:pt-8"
+      data-testid="about-page"
+    >
+      <h1 className="font-serif text-title font-normal">Privacy and limits</h1>
 
-      <h2 className="mt-8 text-[17px] font-semibold">Where your notes go</h2>
-      <ul className="mt-3 list-disc space-y-2 pl-5 text-[15px] leading-relaxed text-ink-muted">
+      <h2 className="mt-10 text-heading font-semibold">Where your notes go</h2>
+      <ul className="mt-4 list-disc space-y-3 pl-5 text-body text-ink-muted marker:text-faint">
         <li>
           To read your notes, the photos or PDFs you upload are sent to Google’s Gemini API. On
           Google’s free tier, Google’s terms say submitted content may be used to improve its
@@ -27,8 +30,8 @@ export function AboutPage() {
         </li>
       </ul>
 
-      <h2 className="mt-8 text-[17px] font-semibold">Good to know</h2>
-      <ul className="mt-3 list-disc space-y-2 pl-5 text-[15px] leading-relaxed text-ink-muted">
+      <h2 className="mt-10 text-heading font-semibold">Good to know</h2>
+      <ul className="mt-4 list-disc space-y-3 pl-5 text-body text-ink-muted marker:text-faint">
         <li>
           The free service can be asleep: the first visit after a quiet period may take a minute.
         </li>
@@ -50,7 +53,7 @@ export function AboutPage() {
         </li>
       </ul>
 
-      <div className="mt-10">
+      <div className="mt-12">
         <Link to="/" className={textLink}>
           <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
           Back to home

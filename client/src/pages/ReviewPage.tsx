@@ -116,7 +116,7 @@ export function ReviewPage() {
 
   return (
     <EditorContext.Provider value={editor}>
-      <section className="mx-auto w-full max-w-3xl pt-1 pb-24 sm:pt-4">
+      <section className="mx-auto w-full max-w-3xl pt-4 pb-32 sm:pt-8">
         <TextField
           id={fieldId.title()}
           label="Document title"
@@ -128,9 +128,9 @@ export function ReviewPage() {
           required
           onChange={(title) => editStudy({ type: 'setTitle', title })}
           variant="quiet"
-          inputClassName="text-xl font-semibold tracking-tight sm:text-2xl"
+          inputClassName="font-serif text-title"
         />
-        <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[13px] text-ink-subtle">
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-ink-subtle">
           <TextField
             id={`${idPrefix}-subject`}
             label="Subject"
@@ -139,30 +139,26 @@ export function ReviewPage() {
             value={data.subject ?? ''}
             maxLength={LIMITS.shortText}
             onChange={(subject) => editStudy({ type: 'setSubject', subject })}
-            inputClassName="text-[13px] text-ink-muted py-0.5"
-            className="w-36"
+            inputClassName="text-small text-ink-muted py-1"
+            className="w-full sm:w-40"
           />
-          {meta.length > 0 ? <span className="break-all">· {meta.join(' · ')}</span> : null}
-          <Link to="/add-pages" className={`${textLink} text-[13px] sm:ml-auto`}>
+          {meta.length > 0 ? <span className="min-w-0 break-all">{meta.join(' · ')}</span> : null}
+          <Link to="/add-pages" className={`${textLink} text-small sm:ml-auto`}>
             <Plus size={15} strokeWidth={ICON_STROKE} aria-hidden="true" />
             Add pages
           </Link>
         </div>
 
         {notice ? (
-          <div
-            role="status"
-            data-testid="review-notice"
-            className="mt-3 flex gap-3 border-l-2 border-line py-0.5 pl-3 text-[13px] text-ink-muted"
-          >
-            <ul className="min-w-0 flex-1 space-y-0.5 pt-1.5">
+          <div role="status" data-testid="review-notice" className="notice mt-4 items-start">
+            <ul className="min-w-0 flex-1 space-y-0.5 py-1.5">
               {notice.map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>
             <button
               type="button"
-              className={`${iconButton} size-8 shrink-0`}
+              className={`${iconButton} -my-1 -mr-2 shrink-0`}
               aria-label="Dismiss message"
               title="Dismiss"
               onClick={() => setNotice(null)}
@@ -173,22 +169,22 @@ export function ReviewPage() {
         ) : null}
 
         {data.warnings.length > 0 ? (
-          <div className="mt-3 flex gap-3 border-l-2 border-[#d6b98c] py-0.5 pl-3 text-[13px] text-ink-muted">
+          <div className="notice notice-warn mt-4 items-start">
             <TriangleAlert
               size={16}
               strokeWidth={ICON_STROKE}
               aria-hidden="true"
-              className="mt-0.5 shrink-0 text-[#a16207]"
+              className="mt-1 shrink-0 text-warn"
             />
             <div className="min-w-0 flex-1">
               <p className="font-medium text-ink">Some parts may need a check</p>
               <ul className="mt-1 space-y-0.5">
                 {data.warnings.map((w, i) => (
                   <li key={`${i}-${w.message}`} className="flex items-start gap-2">
-                    <span className="min-w-0 flex-1 pt-1.5">{w.message}</span>
+                    <span className="min-w-0 flex-1 py-1.5">{w.message}</span>
                     <button
                       type="button"
-                      className={`${iconButton} size-8 shrink-0`}
+                      className={`${iconButton} -my-1 -mr-2 shrink-0`}
                       aria-label={`Dismiss warning: ${w.message}`}
                       title="Dismiss"
                       onClick={() => editStudy({ type: 'dismissWarning', index: i })}
@@ -202,13 +198,13 @@ export function ReviewPage() {
           </div>
         ) : null}
 
-        <div className="mt-4">
+        <div className="mt-6">
           <SectionTabs tabs={tabs} active={section} onChange={setSection} idPrefix={idPrefix} />
           <div
             role="tabpanel"
             id={`${idPrefix}-panel-${section}`}
             aria-labelledby={`${idPrefix}-tab-${section}`}
-            className="mt-2"
+            className="mt-5"
           >
             {section === 'summary' ? <TopicsEditor topics={data.topics} /> : null}
             {section === 'definitions' ? (
@@ -223,21 +219,27 @@ export function ReviewPage() {
           </div>
         </div>
 
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-paper/90 backdrop-blur supports-[backdrop-filter]:bg-paper/75">
-          <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-3 px-5 py-2.5 sm:px-8">
+        <div className="action-bar">
+          <div className="action-bar-inner max-w-3xl">
             {issues.length > 0 ? (
-              <p className="min-w-0 text-[12.5px] leading-snug text-[#9a3412]">
+              <p className="min-w-0 text-small leading-snug text-danger">
                 {issues.length === 1
                   ? `${issues[0]!.message}. Fill it in before exporting.`
                   : `${issues.length} fields are empty. Fill them in before exporting.`}{' '}
-                <button type="button" className={`${textLink} text-[12.5px]`} onClick={showFirstIssue}>
+                <button
+                  type="button"
+                  className={`${textLink} !min-h-0 text-danger underline`}
+                  onClick={showFirstIssue}
+                >
                   Show
                 </button>
               </p>
             ) : (
-              <p className="min-w-0 text-[12.5px] text-ink-subtle">Changes are saved in this browser as you type.</p>
+              <p className="min-w-0 text-small text-ink-subtle">
+                Changes are saved in this browser as you type.
+              </p>
             )}
-            <Link to="/export" className={`${primaryButton} h-10 shrink-0`}>
+            <Link to="/export" className={primaryButton}>
               Continue to export
             </Link>
           </div>

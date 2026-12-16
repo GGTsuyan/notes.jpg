@@ -214,8 +214,8 @@ export function ExportPage() {
       <label
         key={option.id}
         htmlFor={inputId}
-        className={`flex gap-3 py-2.5 transition-colors duration-150 ${
-          disabled ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-black/[0.015]'
+        className={`flex gap-3 px-4 py-3.5 transition-colors duration-150 has-[:checked]:bg-sunken ${
+          disabled ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-sunken'
         }`}
       >
         <input
@@ -227,37 +227,37 @@ export function ExportPage() {
           disabled={disabled}
           onChange={() => setSelected(option.id)}
           aria-describedby={`${inputId}-desc`}
-          className="mt-1 size-4 shrink-0 accent-ink"
+          className="mt-1 size-4 shrink-0 cursor-[inherit] accent-ink"
         />
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span
-              className={`text-[15px] font-medium ${disabled ? 'text-ink-subtle' : 'text-ink'}`}
-            >
+            <span className={`text-ui font-medium ${disabled ? 'text-ink-subtle' : 'text-ink'}`}>
               {option.name}
             </span>
             {option.id !== 'jpg' ? (
-              <span className="text-[13px] text-ink-subtle">.{option.ext}</span>
+              <span className="text-small text-ink-subtle">.{option.ext}</span>
             ) : null}
             {option.recommended ? (
-              <span className="text-[12px] text-ink-muted">Recommended</span>
+              <span className="rounded-sm bg-ink px-1.5 py-0.5 text-micro font-medium text-paper">
+                Recommended
+              </span>
             ) : null}
           </span>
           <span
             id={`${inputId}-desc`}
-            className={`mt-0 block text-[13px] leading-snug ${disabled ? 'text-ink-subtle' : 'text-ink-muted'}`}
+            className={`block text-small leading-snug ${disabled ? 'text-ink-subtle' : 'text-ink-muted'}`}
           >
             {option.description}
             {!disabled && option.hint ? (
-              <span data-testid="rename-hint" className="mt-0.5 block text-[13px] text-ink-subtle">
+              <span data-testid="rename-hint" className="mt-0.5 block text-small text-ink-subtle">
                 {option.hint}
               </span>
             ) : null}
             {!disabled && option.note ? (
-              <span className="mt-0.5 block text-[13px] text-ink-subtle">{option.note}</span>
+              <span className="mt-0.5 block text-small text-ink-subtle">{option.note}</span>
             ) : null}
             {disabled ? (
-              <span className="mt-0.5 block text-[13px] text-ink-subtle">{option.unavailable}</span>
+              <span className="mt-0.5 block text-small text-ink-subtle">{option.unavailable}</span>
             ) : null}
           </span>
         </span>
@@ -266,30 +266,30 @@ export function ExportPage() {
   };
 
   return (
-    <section className="mx-auto w-full max-w-2xl pt-1 pb-24 sm:pt-4">
-      <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Choose a format</h1>
-      <p className="mt-1 text-[14px] text-ink-muted">
+    <section className="mx-auto w-full max-w-2xl pt-4 pb-32 sm:pt-8">
+      <h1 className="font-serif text-title font-normal">Choose a format</h1>
+      <p className="mt-2 text-ui text-ink-muted">
         Files are made from your reviewed notes, “{data.title}”.
       </p>
       {state.origin ? (
-        <p className="mt-1 text-[13px] text-ink-subtle">
+        <p className="mt-1 text-small text-ink-subtle">
           Opened from {state.origin.filename}. New files get a new name, so the original isn’t
           replaced.
         </p>
       ) : null}
 
-      <p aria-live="polite" className="mt-3 text-[13px] text-ink-muted empty:hidden">
+      <p aria-live="polite" className="mt-4 text-small text-ink-muted empty:hidden">
         {message}
       </p>
       {renameHelp ? <RenameHelp filename={renameHelp} platform={platform} /> : null}
       {error ? (
-        <p role="alert" className="mt-1 text-[13px] text-[#9a3412]">
+        <p role="alert" className="notice notice-error mt-3 text-ink">
           {error}
         </p>
       ) : null}
 
       {!ready.ok ? (
-        <div className="mt-6 border-l-2 border-[#c2410c] py-1 pl-4 text-[14px] text-ink-muted">
+        <div className="notice notice-error mt-6 flex-col gap-0 text-ui text-ink-muted">
           <p className="font-medium text-ink">Some fields are empty</p>
           <p className="mt-0.5">Study files can’t be made until they’re filled in.</p>
           <ul className="mt-2 space-y-1">
@@ -300,7 +300,7 @@ export function ExportPage() {
                     ...(issue.section ? { section: issue.section } : {}),
                     focus: issue.fieldId,
                   }).toString()}`}
-                  className={`${textLink} underline decoration-[#cfcec8]`}
+                  className={`${textLink} underline decoration-line-strong`}
                 >
                   {issue.message}
                 </Link>
@@ -308,23 +308,23 @@ export function ExportPage() {
             ))}
           </ul>
           {ready.issues.length > MAX_LISTED_ISSUES ? (
-            <p className="mt-1 text-[13px] text-ink-subtle">
+            <p className="mt-1 text-small text-ink-subtle">
               and {ready.issues.length - MAX_LISTED_ISSUES} more
             </p>
           ) : null}
         </div>
       ) : null}
 
-      <fieldset className="mt-5">
+      <fieldset className="mt-6">
         <legend className="sr-only">Export format</legend>
-        <div className="border-y border-line">{renderOption(flagship)}</div>
-        <p className="mt-5 mb-1 text-[12.5px] text-ink-subtle">Or download one format</p>
-        <div className="divide-y divide-line border-y border-line">{others.map(renderOption)}</div>
+        <div className="panel overflow-hidden">{renderOption(flagship)}</div>
+        <p className="label mt-8 mb-2">Or download one format</p>
+        <div className="panel divide-y divide-line overflow-hidden">{others.map(renderOption)}</div>
       </fieldset>
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-paper/90 backdrop-blur supports-[backdrop-filter]:bg-paper/75">
-        <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-3 px-5 py-2.5 sm:px-8">
-          <div className="min-w-0 text-[13px] leading-snug">
+      <div className="action-bar">
+        <div className="action-bar-inner max-w-2xl">
+          <div className="min-w-0 text-small leading-snug">
             <span className="text-ink-subtle">File name </span>
             {filenamePreview ? (
               <span data-testid="filename-preview" className="font-medium break-all text-ink">
@@ -336,7 +336,7 @@ export function ExportPage() {
           </div>
           <button
             type="button"
-            className={`${primaryButton} h-10 shrink-0`}
+            className={primaryButton}
             disabled={!current || busy}
             onClick={() => void generate()}
             aria-busy={busy}
@@ -346,7 +346,7 @@ export function ExportPage() {
         </div>
       </div>
 
-      <div className="mt-6">
+      <div className="mt-8">
         <Link to="/review" className={textLink}>
           Back to review
         </Link>
@@ -368,7 +368,7 @@ function RenameHelp({ filename, platform }: { filename: string; platform: Platfo
     (p) => p !== platform,
   );
   return (
-    <div data-testid="rename-help" className="mt-3 border-l-2 border-line pl-3 text-[13px]">
+    <div data-testid="rename-help" className="notice mt-4 flex-col gap-0 text-small">
       <p className="text-ink">It opens as a picture. Rename it to use it another way:</p>
       <dl className="mt-2 space-y-1 text-ink-muted">
         {rows.map(([ext, what]) => (

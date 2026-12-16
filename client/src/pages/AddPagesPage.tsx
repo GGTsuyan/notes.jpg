@@ -64,15 +64,15 @@ export function AddPagesPage() {
   };
 
   return (
-    <section className="mx-auto w-full max-w-2xl pt-4 pb-16 sm:pt-8">
-      <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">Add pages</h1>
-      <p className="mt-2 text-[15px] text-pretty text-ink-muted">
+    <section className="mx-auto w-full max-w-2xl pt-4 pb-20 sm:pt-8">
+      <h1 className="font-serif text-title font-normal">Add pages</h1>
+      <p className="mt-2 max-w-prose text-ui text-pretty text-ink-muted">
         Only the new pages are read. They’re added to “{data.title.trim() || 'Untitled notes'}” —
         your existing pages and edits stay as they are.
       </p>
 
       {pagesLeft <= 0 ? (
-        <p role="alert" className="mt-8 text-[14px] text-[#9a3412]">
+        <p role="alert" className="notice notice-error mt-8 text-ui text-ink">
           These notes already have the maximum of {LIMITS.maxPages} pages, so no more can be added.
         </p>
       ) : selected.length === 0 ? (
@@ -81,16 +81,16 @@ export function AddPagesPage() {
         </div>
       ) : (
         <>
-          <ul aria-label="New pages" className="mt-8 divide-y divide-line border-y border-line">
+          <ul aria-label="New pages" className="panel mt-8 divide-y divide-line px-4">
             {selected.map((s, i) => (
-              <li key={`${s.file.name}-${i}`} className="flex items-center gap-3 py-2.5">
+              <li key={`${s.file.name}-${i}`} className="flex items-center gap-3 py-1.5">
                 {s.kind === 'pdf' ? (
                   <FileText size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />
                 ) : (
                   <ImageIcon size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />
                 )}
-                <span className="min-w-0 flex-1 truncate text-[14px] text-ink">{s.file.name}</span>
-                <span className="text-[13px] text-ink-subtle">{formatBytes(s.file.size)}</span>
+                <span className="min-w-0 flex-1 truncate text-ui text-ink">{s.file.name}</span>
+                <span className="text-small text-ink-subtle">{formatBytes(s.file.size)}</span>
                 <button
                   type="button"
                   className={iconButton}
@@ -106,7 +106,7 @@ export function AddPagesPage() {
           </ul>
           <button
             type="button"
-            className={`${textLink} mt-3`}
+            className={`${textLink} mt-2`}
             disabled={busy}
             onClick={() => moreRef.current?.click()}
           >
@@ -144,7 +144,7 @@ export function AddPagesPage() {
             onDismiss={dismissError}
           />
         ) : (
-          <div className="flex flex-col-reverse gap-4 border-t border-line pt-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col-reverse gap-3 border-t border-line pt-6 sm:flex-row sm:items-center sm:justify-between">
             <Link to="/review" className={textLink}>
               Back to review
             </Link>

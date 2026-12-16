@@ -1,4 +1,4 @@
-import { CircleAlert, LoaderCircle } from 'lucide-react';
+import { CircleAlert } from 'lucide-react';
 import type { ProcessingError, ProcessingStatus } from '../state/reducer';
 import { ICON_STROKE, primaryButton, secondaryButton } from './ui';
 
@@ -24,18 +24,18 @@ export function ProcessingPanel({
     return (
       <div
         role="alert"
-        className="flex flex-col gap-4 border-t border-line pt-6 sm:flex-row sm:items-start sm:justify-between"
+        className="panel flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between"
       >
         <div className="flex gap-3">
           <CircleAlert
             size={18}
             strokeWidth={ICON_STROKE}
             aria-hidden="true"
-            className="mt-0.5 shrink-0 text-[#9a3412]"
+            className="mt-0.5 shrink-0 text-danger"
           />
           <div>
-            <p className="text-[15px] font-medium text-ink">Your notes couldn’t be processed</p>
-            <p className="mt-1 max-w-prose text-[14px] text-ink-muted">
+            <p className="text-ui font-medium text-ink">Your notes couldn’t be processed</p>
+            <p className="mt-1 max-w-prose text-small text-ink-muted">
               {error?.message ?? 'Something went wrong. Please try again.'}
             </p>
           </div>
@@ -60,28 +60,19 @@ export function ProcessingPanel({
       : 'Preparing your study materials…';
 
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="flex flex-col gap-4 border-t border-line pt-6 sm:flex-row sm:items-center sm:justify-between"
-    >
-      <div className="flex items-center gap-3">
-        <LoaderCircle
-          size={18}
-          strokeWidth={ICON_STROKE}
-          aria-hidden="true"
-          className="shrink-0 animate-spin text-ink-muted motion-reduce:animate-none"
-        />
+    <div role="status" aria-live="polite" className="panel p-5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-[15px] font-medium text-ink">{label}</p>
-          <p className="mt-0.5 text-[13px] text-ink-subtle">This can take up to a minute.</p>
+          <p className="text-ui font-medium text-ink">{label}</p>
+          <p className="mt-0.5 text-small text-ink-subtle">This can take up to a minute.</p>
         </div>
+        {status === 'uploading' ? (
+          <button type="button" className={secondaryButton} onClick={onCancel}>
+            Cancel
+          </button>
+        ) : null}
       </div>
-      {status === 'uploading' ? (
-        <button type="button" className={secondaryButton} onClick={onCancel}>
-          Cancel
-        </button>
-      ) : null}
+      <div className="progress mt-4" aria-hidden="true" />
     </div>
   );
 }

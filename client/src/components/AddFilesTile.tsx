@@ -24,10 +24,10 @@ export function AddFilesTile({
         type="button"
         disabled={disabled || full}
         onClick={() => inputRef.current?.click()}
-        className={`flex h-28 w-full flex-col sm:h-auto sm:aspect-[3/4] items-center justify-center gap-2 rounded-[4px] border border-dashed text-[13px] transition-colors duration-150 disabled:cursor-not-allowed ${
+        className={`flex h-28 w-full flex-col items-center justify-center gap-2 rounded-md border border-dashed bg-surface text-small transition-colors duration-150 disabled:cursor-not-allowed sm:aspect-[3/4] sm:h-auto ${
           isOver
-            ? 'border-ink bg-black/[0.025] text-ink'
-            : 'border-[#d6d5d0] text-ink-muted enabled:hover:border-[#bdbcb6] enabled:hover:text-ink disabled:text-ink-subtle'
+            ? 'border-ink bg-sunken text-ink'
+            : 'border-line-strong text-ink-muted enabled:hover:border-ink-subtle enabled:hover:text-ink disabled:text-ink-subtle'
         }`}
       >
         <Plus size={20} strokeWidth={ICON_STROKE} aria-hidden="true" />

@@ -78,7 +78,7 @@ export function FlashcardsEditor({
                 maxLength={LIMITS.mediumText}
                 required
                 onChange={(back) => edit({ type: 'updateFlashcard', id: card.id, back })}
-                inputClassName="text-[15px] leading-relaxed text-ink-muted"
+                inputClassName="text-ui leading-relaxed text-ink-muted"
               />
             </div>
           </ItemCard>

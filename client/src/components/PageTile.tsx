@@ -75,25 +75,25 @@ export function PageTile({
       } ${disabled ? '' : 'cursor-grab active:cursor-grabbing'}`}
     >
       <div
-        className={`relative aspect-[3/4] overflow-hidden rounded-[4px] border bg-white transition-colors duration-150 ${
-          isDropTarget ? 'border-ink' : 'border-line'
+        className={`relative aspect-[3/4] overflow-hidden rounded-md border bg-surface transition-colors duration-150 ${
+          isDropTarget ? 'border-ink' : 'border-line group-hover:border-line-strong'
         }`}
       >
         <Thumbnail item={item} alt={`Preview of ${name}`} onPageCount={onPageCount} />
       </div>
       <div className="mt-2.5 min-w-0">
-        <p className="truncate text-[13px] font-medium text-ink" title={name}>
+        <p className="truncate text-small font-medium text-ink" title={name}>
           <span className="mr-1.5 text-ink-subtle tabular-nums">{position}</span>
           {name}
         </p>
-        <p className="mt-0.5 text-[12px] text-ink-subtle">{meta}</p>
+        <p className="mt-0.5 text-micro text-ink-subtle">{meta}</p>
       </div>
       <div className="mt-1.5 -ml-2 flex items-center">
         <GripVertical
           size={16}
           strokeWidth={ICON_STROKE}
           aria-hidden="true"
-          className="mx-2 hidden text-[#bdbcb6] sm:block"
+          className="mx-2 hidden text-faint sm:block"
         />
         <button
           type="button"

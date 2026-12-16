@@ -1,15 +1,64 @@
 @import 'tailwindcss';
 
+/*
+ * notes.jpg design tokens. Every colour, size, radius, shadow and duration used by the UI is
+ * defined here once; components use the generated utilities (bg-paper, text-ink-muted, rounded-md,
+ * text-title ...) or the component classes below. See design-system/notes-jpg/MASTER.md.
+ */
 @theme {
+  /* Type */
   --font-sans:
-    'Inter Variable', Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
-    'Helvetica Neue', Arial, sans-serif;
+    'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',
+    Arial, sans-serif;
+  --font-serif: 'Instrument Serif', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
 
-  --color-paper: #fafaf8;
-  --color-ink: #111111;
-  --color-ink-muted: #5c5c58;
-  --color-ink-subtle: #8a8a85;
-  --color-line: #e6e5e1;
+  /* Colour: refined neutral monochrome. Text tokens all meet 4.5:1 on paper, surface and sunken. */
+  --color-paper: #fafaf8; /* page background */
+  --color-surface: #ffffff; /* raised content: inputs, thumbnails, toasts */
+  --color-sunken: #f4f4f2; /* secondary surface: hover fills, open cards */
+  --color-ink: #171717; /* primary text, primary button */
+  --color-ink-muted: #525252; /* secondary text */
+  --color-ink-subtle: #6b6b6b; /* metadata, helper text, placeholders */
+  --color-faint: #a1a1a1; /* decoration and disabled only, never text that must be read */
+  --color-line: #e8e8e5; /* hairlines and default borders */
+  --color-line-strong: #d4d4d0; /* hover borders, control outlines */
+  --color-danger: #b42318; /* real errors only */
+  --color-warn: #8a4b08; /* warnings that need a look */
+
+  /* Type scale (role, size / line-height). Serif only for display and page titles. */
+  --text-display: clamp(2.5rem, 1.75rem + 3.4vw, 3.75rem);
+  --text-display--line-height: 1.02;
+  --text-display--letter-spacing: -0.022em;
+  --text-title: clamp(1.875rem, 1.6rem + 1.1vw, 2.375rem);
+  --text-title--line-height: 1.1;
+  --text-title--letter-spacing: -0.018em;
+  --text-heading: 1.0625rem;
+  --text-heading--line-height: 1.4;
+  --text-heading--letter-spacing: -0.011em;
+  --text-body: 1rem;
+  --text-body--line-height: 1.6;
+  --text-ui: 0.9375rem;
+  --text-ui--line-height: 1.45;
+  --text-small: 0.8125rem;
+  --text-small--line-height: 1.5;
+  --text-micro: 0.75rem;
+  --text-micro--line-height: 1.4;
+
+  /* Radius: controls 8px, containers 12px, small marks 6px. */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+
+  /* One shadow, used only for floating layers (toast). */
+  --shadow-float: 0 1px 2px rgb(23 23 23 / 0.06), 0 8px 24px -12px rgb(23 23 23 / 0.18);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 0.8, 0.3, 1);
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+
+  /* Layout measures */
+  --container-page: 64rem;
 }
 
 @layer base {
@@ -17,14 +66,211 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+    -webkit-text-size-adjust: 100%;
+    accent-color: var(--color-ink);
   }
 
   body {
-    @apply bg-paper font-sans text-ink;
+    @apply bg-paper font-sans text-body text-ink;
     font-feature-settings: 'cv11', 'ss01';
   }
 
+  ::selection {
+    background: #171717;
+    color: #fafaf8;
+  }
+
+  ::placeholder {
+    color: var(--color-ink-subtle);
+    opacity: 1;
+  }
+
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-ink;
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  /* Scroll anchors clear the sticky header and tab bar. */
+  :target,
+  [id] {
+    scroll-margin-top: 7rem;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* ---- Buttons: one size scale (44 / 36), one radius, one transition ---- */
+  .btn {
+    @apply inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-md px-5 text-ui font-medium whitespace-nowrap select-none;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
+  }
+  .btn:disabled,
+  .btn[aria-disabled='true'] {
+    @apply cursor-not-allowed;
+  }
+  .btn-sm {
+    @apply h-9 px-3.5 text-small;
+  }
+  .btn-primary {
+    @apply bg-ink text-paper hover:bg-[#2b2b2b] active:bg-black;
+  }
+  .btn-primary:disabled {
+    @apply bg-line-strong text-ink-subtle hover:bg-line-strong;
+  }
+  .btn-secondary {
+    @apply border border-line-strong bg-surface text-ink hover:bg-sunken active:bg-line;
+  }
+  .btn-secondary:disabled {
+    @apply border-line bg-transparent text-ink-subtle hover:bg-transparent;
+  }
+  .btn-ghost {
+    @apply px-3 text-ink-muted hover:bg-sunken hover:text-ink active:bg-line;
+  }
+  .btn-ghost:disabled {
+    @apply text-ink-subtle hover:bg-transparent hover:text-ink-subtle;
+  }
+  .btn-danger {
+    @apply border border-line-strong bg-surface text-danger hover:border-danger hover:bg-sunken;
+  }
+  .btn-icon {
+    @apply inline-flex size-9 shrink-0 items-center justify-center rounded-md text-ink-muted pointer-coarse:size-11;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
+  }
+  .btn-icon:hover {
+    @apply bg-sunken text-ink;
+  }
+  .btn-icon:disabled {
+    @apply cursor-not-allowed text-faint hover:bg-transparent hover:text-faint;
+  }
+
+  /* Text link / inline action */
+  .link {
+    @apply inline-flex min-h-9 items-center gap-1.5 rounded-sm text-small text-ink-muted underline-offset-4 pointer-coarse:min-h-11;
+    transition: color var(--duration-fast) var(--ease-out);
+  }
+  .link:hover {
+    @apply text-ink underline;
+  }
+  .link:disabled {
+    @apply cursor-not-allowed text-ink-subtle no-underline;
+  }
+
+  /* ---- Surfaces ---- */
+  .panel {
+    @apply rounded-lg border border-line bg-surface;
+  }
+
+  /* Inline notice: full hairline border + soft fill, never a one-sided accent bar. */
+  .notice {
+    @apply flex gap-3 rounded-lg border border-line bg-sunken px-4 py-3 text-small text-ink-muted;
+  }
+  .notice-warn {
+    @apply border-[#e9d9bf] bg-[#fbf6ec];
+  }
+  .notice-error {
+    @apply border-[#efcfca] bg-[#fcf3f1];
+  }
+
+  /* ---- Form fields: a hairline underline that darkens on focus ---- */
+  .field {
+    @apply block w-full rounded-none border-0 border-b border-line bg-transparent px-0 py-2 text-ui text-ink outline-none;
+    transition: border-color var(--duration-fast) var(--ease-out);
+  }
+  .field:hover {
+    @apply border-line-strong;
+  }
+  .field:focus {
+    @apply border-ink;
+  }
+  .field[aria-invalid='true'] {
+    @apply border-danger;
+  }
+  .field-quiet {
+    @apply border-transparent;
+  }
+  .select {
+    @apply h-9 min-w-0 cursor-pointer truncate rounded-md border-0 bg-transparent pr-1 pl-1.5 text-small text-ink-muted outline-none pointer-coarse:h-11;
+    transition: background-color var(--duration-fast) var(--ease-out);
+  }
+  .select:hover {
+    @apply bg-sunken text-ink;
+  }
+  .select:focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 0;
+  }
+
+  /* Small text roles */
+  .label {
+    @apply text-micro font-medium text-ink-subtle;
+  }
+  .meta {
+    @apply text-small text-ink-subtle;
+  }
+
+  /* Sticky action bar (Preview, Review, Export): plain solid surface, hairline above. */
+  .action-bar {
+    @apply fixed inset-x-0 bottom-0 z-20 border-t border-line bg-paper px-5 sm:px-8;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .action-bar-inner {
+    @apply mx-auto flex w-full items-center justify-between gap-4 py-3;
+  }
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  .rise {
+    animation: rise var(--duration-base) var(--ease-out) both;
+  }
+}
+
+@layer components {
+  /* Indeterminate progress: a short bar sliding along a hairline track. */
+  .progress {
+    @apply relative h-0.5 w-full overflow-hidden rounded-full bg-line;
+  }
+  .progress::after {
+    content: '';
+    @apply absolute inset-y-0 w-1/3 rounded-full bg-ink;
+    animation: slide 1.4s var(--ease-out) infinite;
+  }
+  @keyframes slide {
+    from {
+      left: -33%;
+    }
+    to {
+      left: 100%;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .progress::after {
+      left: 0;
+      width: 100%;
+      opacity: 0.35;
+      animation: none;
+    }
   }
 }

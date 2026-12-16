@@ -59,7 +59,7 @@ export function QuizEditor({ quiz, topics }: { quiz: QuizQuestion[]; topics: Top
               maxLength={LIMITS.mediumText}
               required
               onChange={(question) => edit({ type: 'updateQuestion', id: q.id, question })}
-              inputClassName="text-[15px] font-medium leading-relaxed"
+              inputClassName="text-ui font-medium leading-relaxed"
               className="mt-2"
             />
             <Choices question={q} number={i + 1} />
@@ -71,7 +71,7 @@ export function QuizEditor({ quiz, topics }: { quiz: QuizQuestion[]; topics: Top
               value={q.explanation}
               maxLength={LIMITS.mediumText}
               onChange={(explanation) => edit({ type: 'updateQuestion', id: q.id, explanation })}
-              inputClassName="text-[14px] leading-relaxed text-ink-muted"
+              inputClassName="text-ui leading-relaxed text-ink-muted"
               className="mt-4"
             />
           </ItemCard>
@@ -94,7 +94,7 @@ function Choices({ question: q, number }: { question: QuizQuestion; number: numb
 
   return (
     <fieldset className="mt-4">
-      <legend className="text-[12px] font-medium text-ink-subtle">
+      <legend className="text-micro font-medium text-ink-subtle">
         Choices <span className="font-normal">· select the correct answer</span>
       </legend>
       <ul className="mt-1 space-y-0.5">
@@ -126,7 +126,7 @@ function Choices({ question: q, number }: { question: QuizQuestion; number: numb
                 onChange={(text) =>
                   edit({ type: 'updateChoice', questionId: q.id, index: ci, text })
                 }
-                inputClassName={`text-[15px] ${correct ? 'font-medium text-ink' : 'text-ink-muted'}`}
+                inputClassName={`text-ui ${correct ? 'font-medium text-ink' : 'text-ink-muted'}`}
                 className="flex-1"
               />
               <RowActions

@@ -10,7 +10,8 @@ const savedDraft = () => JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') a
 
 /** Item cards start closed; the editing tests need their fields. */
 async function openAllCards(user: ReturnType<typeof userEvent.setup>) {
-  for (const button of screen.queryAllByRole('button', { name: /^Edit / })) await user.click(button);
+  for (const button of screen.queryAllByRole('button', { name: /^Edit / }))
+    await user.click(button);
 }
 
 async function openSection(name: RegExp, studyData: StudyData = sampleStudyData) {

@@ -5,18 +5,16 @@ import { ICON_STROKE } from './ui';
 export function ErrorList({ errors, className = '' }: { errors: string[]; className?: string }) {
   if (errors.length === 0) return null;
   return (
-    <div role="alert" className={`text-left text-[14px] text-[#9a3412] ${className}`}>
-      <ul className="space-y-1.5">
+    <div role="alert" className={`notice notice-error text-left text-ink ${className}`}>
+      <CircleAlert
+        size={16}
+        strokeWidth={ICON_STROKE}
+        aria-hidden="true"
+        className="mt-0.5 shrink-0 text-danger"
+      />
+      <ul className="min-w-0 space-y-1.5">
         {errors.map((message, i) => (
-          <li key={`${i}-${message}`} className="flex gap-2">
-            <CircleAlert
-              size={16}
-              strokeWidth={ICON_STROKE}
-              aria-hidden="true"
-              className="mt-0.5 shrink-0"
-            />
-            <span>{message}</span>
-          </li>
+          <li key={`${i}-${message}`}>{message}</li>
         ))}
       </ul>
     </div>

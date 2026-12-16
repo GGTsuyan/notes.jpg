@@ -66,7 +66,7 @@ export function DefinitionsEditor({
                 maxLength={LIMITS.term}
                 required
                 onChange={(term) => edit({ type: 'updateDefinition', id: d.id, term })}
-                inputClassName="text-[15px] font-medium"
+                inputClassName="text-ui font-medium"
               />
               <TextField
                 id={fieldId.definition(d.id)}
