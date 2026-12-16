@@ -7,9 +7,7 @@ test.describe('smoke: upload → preview → processing error', () => {
   test('home page renders the upload area', async ({ page }, info) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your notes, ready to study.');
-    await expect(
-      page.getByText('Turn your handwritten notes into useful study materials.'),
-    ).toBeVisible();
+    await expect(page.getByText('Turn your notes into a study guide.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Choose files' })).toBeVisible();
     await expect(page.getByText(/don’t upload anything sensitive/)).toBeVisible();
     // No horizontal overflow (mobile-friendly layout).

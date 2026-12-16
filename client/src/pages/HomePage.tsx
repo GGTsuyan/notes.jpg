@@ -72,7 +72,7 @@ export function HomePage() {
     <section className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center pt-4 pb-16 text-center sm:pb-28">
       <h1 className="text-display font-semibold text-balance">Your notes, ready to study.</h1>
       <p className="mt-4 max-w-md text-body text-pretty text-ink-muted">
-        Turn your handwritten notes into useful study materials.
+        Turn your notes into a study guide.
       </p>
 
       <div className="mt-10 w-full">

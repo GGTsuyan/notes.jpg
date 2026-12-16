@@ -9,9 +9,7 @@ const MB = 1024 * 1024;
 describe('HomePage', () => {
   it('shows the headline, sub-headline, one primary button, the quiet open link and the privacy note', () => {
     renderApp('/');
-    expect(
-      screen.getByText('Turn your handwritten notes into useful study materials.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Turn your notes into a study guide.')).toBeInTheDocument();
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
       'Choose files',
       'Open a notes.jpg file',
