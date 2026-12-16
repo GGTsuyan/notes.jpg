@@ -18,7 +18,7 @@ describe('HomePage', () => {
     ]);
     expect(screen.getByRole('button', { name: 'Choose files' })).toBeInTheDocument();
     expect(screen.getByText(/JPG, PNG or PDF · up to 10 files · 10 MB each/)).toBeInTheDocument();
-    expect(screen.getByText(/sent to Google’s Gemini API/)).toBeInTheDocument();
+    expect(screen.getByText(/don’t upload anything sensitive/)).toBeInTheDocument();
   });
 
   it('accepts valid files and goes to /preview', async () => {

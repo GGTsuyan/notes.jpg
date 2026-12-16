@@ -160,9 +160,7 @@ export function HomePage() {
       </div>
 
       <p className="mt-8 max-w-md text-[12.5px] leading-relaxed text-pretty text-ink-subtle">
-        Your pages are sent to Google’s Gemini API to be read. On the free tier, Google may use that
-        data to improve its products, so avoid uploading anything sensitive. Opening a notes.jpg
-        file you made here doesn’t send anything to the AI.
+        Please don’t upload anything sensitive.
       </p>
     </section>
   );
