@@ -69,7 +69,7 @@ export function PreviewPage() {
 
   return (
     <section className="mx-auto w-full max-w-4xl pt-4 pb-32 sm:pt-8">
-      <h1 className="font-serif text-title font-normal">Preview pages</h1>
+      <h1 className="text-title font-semibold">Preview pages</h1>
       <p className="mt-2 max-w-prose text-ui text-ink-muted">
         Pages are read in this order. Drag to reorder, or use the arrows.
       </p>

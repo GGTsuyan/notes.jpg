@@ -9,7 +9,7 @@ export function AboutPage() {
       className="mx-auto w-full max-w-2xl flex-1 pt-4 pb-20 sm:pt-8"
       data-testid="about-page"
     >
-      <h1 className="font-serif text-title font-normal">Privacy and limits</h1>
+      <h1 className="text-title font-semibold">Privacy and limits</h1>
 
       <h2 className="mt-10 text-heading font-semibold">Where your notes go</h2>
       <ul className="mt-4 list-disc space-y-3 pl-5 text-body text-ink-muted marker:text-faint">

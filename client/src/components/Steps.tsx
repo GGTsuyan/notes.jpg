@@ -1,4 +1,3 @@
-import { Check } from 'lucide-react';
 import { Link } from 'react-router';
 
 const STEPS = [
@@ -18,61 +17,49 @@ export function Steps({ pathname, reachable }: { pathname: string; reachable: Re
   const current = STEPS.findIndex((s) => s.path === pathname);
   return (
     <nav aria-label="Progress">
-      <ol className="flex items-center gap-1 text-small sm:gap-2">
+      <ol className="flex items-center gap-0.5 text-small sm:gap-1">
         {STEPS.map((step, index) => {
           const state = index === current ? 'current' : index < current ? 'done' : 'todo';
           const linkable = state === 'done' && reachable[step.path];
-          const dot = (
-            <span
-              aria-hidden="true"
-              className={`inline-flex size-5 shrink-0 items-center justify-center rounded-full text-micro font-medium tabular-nums ${
-                state === 'current'
-                  ? 'bg-ink text-paper'
-                  : state === 'done'
-                    ? 'border border-line-strong text-ink-muted'
-                    : 'border border-line text-ink-subtle'
-              }`}
-            >
-              {state === 'done' ? <Check size={11} strokeWidth={2.5} /> : index + 1}
+          const num = (
+            <span aria-hidden="true" className="font-mono text-micro tabular-nums">
+              {String(index + 1).padStart(2, '0')}
             </span>
           );
           const label = (
             <span
-              className={
-                state === 'current'
-                  ? 'font-medium text-ink'
-                  : 'sr-only text-ink-subtle sm:not-sr-only'
-              }
+              className={state === 'current' ? 'font-medium text-ink' : 'sr-only sm:not-sr-only'}
             >
               {step.label}
             </span>
           );
-          const body = (
-            <>
-              {dot}
-              {label}
-            </>
-          );
-          const cls = 'inline-flex h-11 items-center gap-2 rounded-md px-1 sm:px-2';
+          const cls = `inline-flex h-11 items-center gap-2 rounded-md px-2 sm:px-2.5 ${
+            state === 'current'
+              ? 'bg-sunken text-ink'
+              : state === 'done'
+                ? 'text-ink-muted'
+                : 'text-ink-subtle'
+          }`;
           return (
-            <li key={step.path} className="flex items-center gap-1 sm:gap-2">
+            <li key={step.path} className="flex items-center gap-0.5 sm:gap-1">
               {index > 0 ? (
                 <span
                   aria-hidden="true"
-                  className={`h-px w-2 sm:w-6 ${index <= current ? 'bg-line-strong' : 'bg-line'}`}
+                  className={`h-px w-1.5 sm:w-3.5 ${index <= current ? 'bg-line-strong' : 'bg-line'}`}
                 />
               ) : null}
               {linkable ? (
                 <Link
                   to={step.path}
-                  className={`${cls} text-ink-muted transition-colors duration-150 hover:bg-sunken hover:text-ink`}
+                  className={`${cls} transition-colors duration-150 hover:bg-sunken hover:text-ink`}
                 >
-                  {dot}
-                  <span className="sr-only text-ink-muted sm:not-sr-only">{step.label}</span>
+                  {num}
+                  {label}
                 </Link>
               ) : (
                 <span className={cls} aria-current={state === 'current' ? 'step' : undefined}>
-                  {body}
+                  {num}
+                  {label}
                 </span>
               )}
             </li>

@@ -87,8 +87,8 @@ export function ItemCard({
         aria-label={`Edit ${label}: ${shownTitle}`}
         className="flex h-full min-h-28 w-full flex-col rounded-lg border border-line bg-surface p-3.5 text-left transition-colors duration-150 hover:border-line-strong hover:bg-sunken"
       >
-        <span className="flex items-center gap-1.5 text-micro text-ink-subtle tabular-nums">
-          {number}
+        <span className="flex items-center gap-1.5 font-mono text-micro text-ink-subtle tabular-nums">
+          {String(number).padStart(2, '0')}
           {flagged ? (
             <>
               <span aria-hidden="true" className="size-1.5 rounded-full bg-danger" />
@@ -104,10 +104,12 @@ export function ItemCard({
             {preview}
           </span>
         ) : null}
-        {meta ? <span className="mt-auto pt-2 text-micro text-ink-subtle">{meta}</span> : null}
+        {meta ? (
+          <span className="mt-auto pt-2 font-mono text-micro text-ink-subtle">{meta}</span>
+        ) : null}
       </button>
     </li>
   );
 }
 
-export const cardGrid = 'grid grid-cols-2 gap-3 sm:grid-cols-3';
+export const cardGrid = 'grid grid-cols-2 gap-3 lg:grid-cols-3';

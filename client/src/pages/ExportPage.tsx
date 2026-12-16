@@ -229,14 +229,17 @@ export function ExportPage() {
           aria-describedby={`${inputId}-desc`}
           className="mt-1 size-4 shrink-0 cursor-[inherit] accent-ink"
         />
+        <span
+          aria-hidden="true"
+          className={`w-12 shrink-0 pt-0.5 font-mono text-small ${disabled ? 'text-faint' : 'text-ink-muted'}`}
+        >
+          .{option.ext}
+        </span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <span className={`text-ui font-medium ${disabled ? 'text-ink-subtle' : 'text-ink'}`}>
               {option.name}
             </span>
-            {option.id !== 'jpg' ? (
-              <span className="text-small text-ink-subtle">.{option.ext}</span>
-            ) : null}
             {option.recommended ? (
               <span className="rounded-sm bg-ink px-1.5 py-0.5 text-micro font-medium text-paper">
                 Recommended
@@ -267,7 +270,7 @@ export function ExportPage() {
 
   return (
     <section className="mx-auto w-full max-w-2xl pt-4 pb-32 sm:pt-8">
-      <h1 className="font-serif text-title font-normal">Choose a format</h1>
+      <h1 className="text-title font-semibold">Choose a format</h1>
       <p className="mt-2 text-ui text-ink-muted">
         Files are made from your reviewed notes, “{data.title}”.
       </p>
@@ -317,7 +320,7 @@ export function ExportPage() {
 
       <fieldset className="mt-6">
         <legend className="sr-only">Export format</legend>
-        <div className="panel overflow-hidden">{renderOption(flagship)}</div>
+        <div className="panel overflow-hidden border-ink">{renderOption(flagship)}</div>
         <p className="label mt-8 mb-2">Or download one format</p>
         <div className="panel divide-y divide-line overflow-hidden">{others.map(renderOption)}</div>
       </fieldset>
@@ -327,7 +330,10 @@ export function ExportPage() {
           <div className="min-w-0 text-small leading-snug">
             <span className="text-ink-subtle">File name </span>
             {filenamePreview ? (
-              <span data-testid="filename-preview" className="font-medium break-all text-ink">
+              <span
+                data-testid="filename-preview"
+                className="font-mono text-small font-medium break-all text-ink"
+              >
                 {filenamePreview}
               </span>
             ) : (

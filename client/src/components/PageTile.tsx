@@ -86,7 +86,7 @@ export function PageTile({
           <span className="mr-1.5 text-ink-subtle tabular-nums">{position}</span>
           {name}
         </p>
-        <p className="mt-0.5 text-micro text-ink-subtle">{meta}</p>
+        <p className="mt-0.5 font-mono text-micro text-ink-subtle">{meta}</p>
       </div>
       <div className="mt-1.5 -ml-2 flex items-center">
         <GripVertical

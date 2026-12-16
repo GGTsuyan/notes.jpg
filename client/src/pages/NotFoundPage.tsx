@@ -5,7 +5,7 @@ import { textLink } from '../components/ui';
 export function NotFoundPage() {
   return (
     <section className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center pb-24 text-center">
-      <h1 className="font-serif text-title font-normal">Page not found</h1>
+      <h1 className="text-title font-semibold">Page not found</h1>
       <p className="mt-2 text-ui text-ink-muted">
         That address doesn’t lead anywhere in notes.jpg.
       </p>

@@ -65,7 +65,7 @@ export function AddPagesPage() {
 
   return (
     <section className="mx-auto w-full max-w-2xl pt-4 pb-20 sm:pt-8">
-      <h1 className="font-serif text-title font-normal">Add pages</h1>
+      <h1 className="text-title font-semibold">Add pages</h1>
       <p className="mt-2 max-w-prose text-ui text-pretty text-ink-muted">
         Only the new pages are read. They’re added to “{data.title.trim() || 'Untitled notes'}” —
         your existing pages and edits stay as they are.

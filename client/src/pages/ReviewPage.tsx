@@ -116,7 +116,7 @@ export function ReviewPage() {
 
   return (
     <EditorContext.Provider value={editor}>
-      <section className="mx-auto w-full max-w-3xl pt-4 pb-32 sm:pt-8">
+      <section className="mx-auto w-full max-w-5xl pt-4 pb-32 sm:pt-8">
         <TextField
           id={fieldId.title()}
           label="Document title"
@@ -128,7 +128,7 @@ export function ReviewPage() {
           required
           onChange={(title) => editStudy({ type: 'setTitle', title })}
           variant="quiet"
-          inputClassName="font-serif text-title"
+          inputClassName="text-title font-semibold"
         />
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-ink-subtle">
           <TextField
@@ -142,7 +142,9 @@ export function ReviewPage() {
             inputClassName="text-small text-ink-muted py-1"
             className="w-full sm:w-40"
           />
-          {meta.length > 0 ? <span className="min-w-0 break-all">{meta.join(' · ')}</span> : null}
+          {meta.length > 0 ? (
+            <span className="min-w-0 font-mono text-micro break-all">{meta.join(' · ')}</span>
+          ) : null}
           <Link to="/add-pages" className={`${textLink} text-small sm:ml-auto`}>
             <Plus size={15} strokeWidth={ICON_STROKE} aria-hidden="true" />
             Add pages
@@ -198,13 +200,13 @@ export function ReviewPage() {
           </div>
         ) : null}
 
-        <div className="mt-6">
+        <div className="mt-6 md:mt-8 md:grid md:grid-cols-[11rem_minmax(0,1fr)] md:gap-10">
           <SectionTabs tabs={tabs} active={section} onChange={setSection} idPrefix={idPrefix} />
           <div
             role="tabpanel"
             id={`${idPrefix}-panel-${section}`}
             aria-labelledby={`${idPrefix}-tab-${section}`}
-            className="mt-5"
+            className="mt-3 md:mt-0"
           >
             {section === 'summary' ? <TopicsEditor topics={data.topics} /> : null}
             {section === 'definitions' ? (
@@ -220,7 +222,7 @@ export function ReviewPage() {
         </div>
 
         <div className="action-bar">
-          <div className="action-bar-inner max-w-3xl">
+          <div className="action-bar-inner max-w-5xl">
             {issues.length > 0 ? (
               <p className="min-w-0 text-small leading-snug text-danger">
                 {issues.length === 1

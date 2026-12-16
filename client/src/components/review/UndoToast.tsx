@@ -24,12 +24,12 @@ export function UndoToast({
       className="pointer-events-none fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-5"
     >
       {visible ? (
-        <div className="rise pointer-events-auto flex items-center gap-3 rounded-lg border border-line bg-surface py-1.5 pr-1.5 pl-4 text-ui text-ink-muted shadow-float">
+        <div className="rise pointer-events-auto flex items-center gap-3 rounded-lg bg-ink py-1.5 pr-1.5 pl-4 text-ui text-paper shadow-float">
           <span>Removed</span>
           <button
             type="button"
             onClick={onUndo}
-            className="btn btn-ghost btn-sm font-semibold text-ink"
+            className="btn btn-sm bg-[#2b2b2b] font-semibold text-paper hover:bg-[#3a3a3a]"
           >
             Undo
           </button>

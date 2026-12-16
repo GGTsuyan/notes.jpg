@@ -18,7 +18,10 @@ export function BrandMark() {
         />
       </svg>
       <span className="text-heading font-semibold tracking-tight">
-        notes<span className="font-normal text-ink-subtle">.jpg</span>
+        notes
+        <span className="-ml-1 font-mono text-ui font-medium tracking-tighter text-ink-subtle">
+          .jpg
+        </span>
       </span>
     </span>
   );

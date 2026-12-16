@@ -13,7 +13,7 @@ Tokens are implemented once, in `client/src/index.css` (`@theme` and `@layer com
 ## Direction
 
 **Quiet paper.** A calm, monochrome study desk: warm off-white paper, near-black ink, hairline rules,
-one serif voice for titles. Quality comes from restraint: few colours, one radius family, one shadow,
+a confident grotesk, and a monospace reserved for file data. Quality comes from restraint: few colours, one radius family, one shadow,
 generous and regular spacing. Colour carries only hierarchy, interaction and real errors.
 
 Not: gradients, glass, accent colours, nested cards, decorative icons, illustrations, metrics.
@@ -39,13 +39,13 @@ Not: gradients, glass, accent colours, nested cards, decorative icons, illustrat
 
 ## Typography
 
-- **Geist Variable** (UI, body) and **Instrument Serif** (display and page titles only), both bundled
-  with `@fontsource` (no CDN). Geist is neutral and precise; the serif gives the editorial,
-  notebook voice that makes the product recognisable. Inter was removed.
-- Roles (token, size, line-height): `display` clamp(2.5 to 3.75rem) / 1.02, serif, home headline ·
-  `title` clamp(1.875 to 2.375rem) / 1.1, serif, page titles and the document title ·
+- **Schibsted Grotesk Variable** (everything you read: titles 600 tightly tracked, body 400) and
+  **JetBrains Mono Variable** (file data only: file names and endings, counts, sizes, step and
+  item numbers), both bundled with `@fontsource` (no CDN). Inter, Geist and the serif were removed.
+- Roles (token, size, line-height): `display` clamp(2.5 to 3.75rem) / 1.0, 600, -0.04em, home headline ·
+  `title` clamp(1.875 to 2.375rem) / 1.1, 600, -0.033em, page titles and the document title ·
   `heading` 17px / 1.4, 600 · `body` 16px / 1.6 · `ui` 15px / 1.45, 500 for controls ·
-  `small` 13px / 1.5 · `micro` 12px / 1.4, labels. Weights used: 400, 500, 600 only.
+  `small` 13px / 1.5 · `micro` 12px / 1.4, labels; `font-mono` for file data. Weights used: 400, 500, 600 only.
 - Reading measure: prose capped near 65ch (`max-w-prose`, `max-w-md`); headings `text-balance`.
 - Numerals in lists and steps use `tabular-nums`.
 
@@ -78,8 +78,8 @@ turns the progress bar static.
 ## Responsive principles
 
 Mobile first. Breakpoints: 480 (card and thumbnail columns), 640 (`sm`: padding, header height),
-768, 1024. Header: brand left, 4-step progress right; on phones only the current step keeps its
-label. Primary actions live in a sticky bottom bar (phones and desktop alike) so they never need
+768, 1024. Header: brand left, numbered 4-step text progress (01 to 04) right; on phones only the current step keeps its
+label. Review sections are a left rail from 768px and a pill row below. Primary actions live in a sticky bottom bar (phones and desktop alike) so they never need
 scrolling. Safe-area insets honoured (`viewport-fit=cover`, `env(safe-area-inset-bottom)`).
 Bottom tab navigation was intentionally **not** added: it would stack under the sticky action bars
 and this is a linear four-step flow, not a multi-destination app.

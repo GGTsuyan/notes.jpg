@@ -259,5 +259,9 @@ export function EmptyNote({ children }: { children: ReactNode }) {
 
 /** Small index number shown at the start of a list item. */
 export function ItemNumber({ n }: { n: number }) {
-  return <span className="w-6 shrink-0 text-small text-ink-subtle tabular-nums">{n}</span>;
+  return (
+    <span className="w-6 shrink-0 font-mono text-micro text-ink-subtle tabular-nums">
+      {String(n).padStart(2, '0')}
+    </span>
+  );
 }

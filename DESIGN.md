@@ -14,22 +14,28 @@ colors:
   warn: "#8A4B08"
 typography:
   display:
-    fontFamily: "Instrument Serif, Georgia, serif"
+    fontFamily: "Schibsted Grotesk Variable, system-ui, sans-serif"
     fontSize: "3.75rem"
-    lineHeight: 1.02
-    letterSpacing: "-0.022em"
+    fontWeight: 600
+    lineHeight: 1
+    letterSpacing: "-0.04em"
   title:
-    fontFamily: "Instrument Serif, Georgia, serif"
+    fontFamily: "Schibsted Grotesk Variable, system-ui, sans-serif"
     fontSize: "2.375rem"
+    fontWeight: 600
     lineHeight: 1.1
+    letterSpacing: "-0.033em"
   body:
-    fontFamily: "Geist Variable, system-ui, sans-serif"
+    fontFamily: "Schibsted Grotesk Variable, system-ui, sans-serif"
     fontSize: "1rem"
     lineHeight: 1.6
   ui:
-    fontFamily: "Geist Variable, system-ui, sans-serif"
+    fontFamily: "Schibsted Grotesk Variable, system-ui, sans-serif"
     fontSize: "0.9375rem"
     fontWeight: 500
+  mono:
+    fontFamily: "JetBrains Mono Variable, ui-monospace, monospace"
+    fontSize: "0.75rem"
 rounded:
   sm: "6px"
   md: "8px"
@@ -59,16 +65,16 @@ Visual and interaction guidelines for the app. The global system (tokens, ration
 
 ## Identity
 
-A calm monochrome study desk. Warm paper, near-black ink, hairline rules, a serif for titles and a
-precise sans for everything you touch. The folded-page mark and the `notes` + muted `.jpg` wordmark
+A calm monochrome study desk. Warm paper, near-black ink, hairline rules, a confident grotesk for
+everything you read and a monospace for real file data. The folded-page mark and the `notes` + mono `.jpg` wordmark
 are the only brand elements. Handwriting is not a visual theme: the product accepts JPG, PNG and PDF.
 
 ## Navigation
 
 - **Header** (56px phone / 64px >=640px), inside the 64rem page container: wordmark left (links home),
   progress right. The home page shows the wordmark only.
-- **Progress** (`Steps`): Upload, Preview, Review, Export. Current = filled ink dot + label; done = outlined
-  dot with a check; todo = outlined number. Done steps that can still be opened (Preview needs files,
+- **Progress** (`Steps`): `01 Upload`, `02 Preview`, `03 Review`, `04 Export` as mono numbers + text. Current = soft
+  `sunken` fill; done = muted; todo = subtle. Done steps that can still be opened (Preview needs files,
   Review/Export need study data) are links. Phones keep only the current label (others are screen-reader
   text), so the row never wraps or overflows at 375px.
 - **Footer**: "Privacy and limits" link on every page.
@@ -80,19 +86,19 @@ are the only brand elements. Handwriting is not a visual theme: the product acce
 
 | Route | Layout |
 |---|---|
-| `/` Home | Centred 36rem column. Serif display headline, one muted line, white upload area (dashed, 12px radius), "Open a notes.jpg file" link, privacy line. |
-| `/preview` | 56rem. Serif title, thumbnails in a 2/3/4/5 column grid (page tile + move/remove icons), dashed Add files tile, sticky bar with count and Process notes. Progress panel replaces the bar while reading; errors in a bordered panel with Try again. |
-| `/review` | 48rem. Document title as a quiet serif input, subject and meta line, notice(s), sticky underline tabs, two/three-column card grid; an opened card spans the row and holds the editor. Sticky bar: save note or empty-field warning with Show, Continue to export. Undo toast above the bar. |
-| `/export` | 42rem. Recommended `notes.jpg` row in a panel, other formats as a divided radio list, issues notice with links back to the fields, rename help in a notice (per-device steps), sticky bar with file name and Generate. |
+| `/` Home | Centred 36rem column. Display headline, one muted line, white upload area (dashed, 12px radius), "Open a notes.jpg file" link, privacy line. |
+| `/preview` | 56rem. Title, thumbnails in a 2/3/4/5 column grid (page tile + move/remove icons), dashed Add files tile, sticky bar with count and Process notes. Progress panel replaces the bar while reading; errors in a bordered panel with Try again. |
+| `/review` | 64rem (rail 11rem + content). Document title as a quiet input, subject and mono meta line, notice(s), a sticky left section rail (pill row on phones), two/three-column card grid; an opened card spans the row and holds the editor. Sticky bar: save note or empty-field warning with Show, Continue to export. Undo toast above the bar. |
+| `/export` | 42rem. Recommended `notes.jpg` row in an ink-bordered panel, other formats as a divided radio list with a mono extension column, issues notice with links back to the fields, rename help in a notice (per-device steps), sticky bar with file name and Generate. |
 | `/add-pages` | 42rem. Same upload area; selected files in a divided panel; progress panel while reading. |
-| `/about`, `*` | Reading column (42rem) with serif title; 404 centred. |
+| `/about`, `*` | Reading column (42rem); 404 centred. |
 
 ## Component specs
 
 Buttons 44px (sm 36px), 8px radius, 15px/500; primary ink, secondary white with a strong hairline, ghost for
 tertiary actions. Icon buttons 36px (44px on coarse pointers). Inputs are underline fields (hover darkens,
 focus ink, invalid danger) because editors sit inside cards. Cards: white, 12px, hairline, hover border
-strengthens. Notices: full hairline + soft fill (neutral, warn, error). Toast: white, `shadow-float`, 8s.
+strengthens. Notices: full hairline + soft fill (neutral, warn, error). Toast: ink bar with an Undo chip, `shadow-float`, 8s.
 Upload area states: default, hover (border darkens, icon deepens), drag-over (ink border, sunken fill, ink icon,
 "Drop to add your notes"), error (inline notice under the area), selected (Preview thumbnails with name/type/size),
 uploading (indeterminate bar, Cancel), error with retry.
