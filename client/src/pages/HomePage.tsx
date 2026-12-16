@@ -70,14 +70,14 @@ export function HomePage() {
 
   return (
     <section className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center pt-6 pb-16 text-center sm:pb-24">
-      <h1 className="text-[34px] leading-[1.1] font-semibold tracking-tight text-balance sm:text-5xl">
+      <h1 className="text-[30px] leading-[1.1] font-semibold tracking-tight text-balance sm:text-[44px]">
         Your notes, ready to study.
       </h1>
-      <p className="mt-4 text-base text-pretty text-ink-muted sm:text-lg">
+      <p className="mt-3 text-[15px] text-pretty text-ink-muted sm:text-base">
         Turn your handwritten notes into useful study materials.
       </p>
 
-      <div className="mt-10 w-full">
+      <div className="mt-8 w-full">
         <DropZone onFiles={(files) => void handleFiles(files)} limits={limits} />
       </div>
 

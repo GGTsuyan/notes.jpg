@@ -37,11 +37,11 @@ export function SectionTabs<T extends string>({
   };
 
   return (
-    <div className="-mx-5 overflow-x-auto px-5 sm:mx-0 sm:px-0">
+    <div className="sticky top-0 z-10 -mx-5 overflow-x-auto bg-paper px-5 sm:mx-0 sm:px-0">
       <div
         role="tablist"
         aria-label="Sections"
-        className="flex min-w-max gap-6 border-b border-line"
+        className="flex min-w-max gap-5 border-b border-line"
       >
         {tabs.map((tab, index) => {
           const selected = tab.id === active;
@@ -59,7 +59,7 @@ export function SectionTabs<T extends string>({
               tabIndex={selected ? 0 : -1}
               onClick={() => onChange(tab.id)}
               onKeyDown={(e) => onKeyDown(e, index)}
-              className={`-mb-px border-b py-3 text-[14px] whitespace-nowrap transition-[color] duration-150 ${
+              className={`-mb-px border-b py-2.5 text-[13.5px] whitespace-nowrap transition-[color] duration-150 ${
                 selected
                   ? 'border-ink font-medium text-ink'
                   : 'border-transparent text-ink-muted hover:text-ink'

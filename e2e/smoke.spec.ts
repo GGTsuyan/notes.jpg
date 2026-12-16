@@ -11,7 +11,7 @@ test.describe('smoke: upload → preview → processing error', () => {
       page.getByText('Turn your handwritten notes into useful study materials.'),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Choose files' })).toBeVisible();
-    await expect(page.getByText(/Google’s Gemini API/)).toBeVisible();
+    await expect(page.getByText(/don’t upload anything sensitive/)).toBeVisible();
     // No horizontal overflow (mobile-friendly layout).
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

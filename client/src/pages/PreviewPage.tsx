@@ -68,15 +68,15 @@ export function PreviewPage() {
   };
 
   return (
-    <section className="mx-auto w-full max-w-4xl pt-4 pb-16 sm:pt-8">
-      <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">Preview pages</h1>
-      <p className="mt-2 text-[15px] text-ink-muted">
+    <section className="mx-auto w-full max-w-4xl pt-1 pb-24 sm:pt-4">
+      <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Preview pages</h1>
+      <p className="mt-1 text-[14px] text-ink-muted">
         Pages are read in this order. Drag to reorder, or use the arrows.
       </p>
 
       <ol
         aria-label="Pages"
-        className="mt-8 grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 sm:gap-x-6 md:grid-cols-4"
+        className="mt-5 grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-4 sm:gap-x-5 md:grid-cols-5"
       >
         {state.files.map((item, index) => (
           <PageTile
@@ -108,15 +108,21 @@ export function PreviewPage() {
 
       <ErrorList errors={errors} className="mt-6" />
 
-      <div className="mt-10">
-        {state.status === 'idle' ? (
-          <div className="flex flex-col gap-4 border-t border-line pt-6 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-[14px] text-ink-muted">{summary}</p>
-            <button type="button" className={primaryButton} onClick={() => void runProcess()}>
+      {state.status === 'idle' ? (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-paper/90 backdrop-blur supports-[backdrop-filter]:bg-paper/75">
+          <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-3 px-5 py-2.5 sm:px-8">
+            <p className="text-[13px] text-ink-muted">{summary}</p>
+            <button
+              type="button"
+              className={`${primaryButton} h-10`}
+              onClick={() => void runProcess()}
+            >
               Process notes
             </button>
           </div>
-        ) : (
+        </div>
+      ) : (
+        <div className="mt-4">
           <ProcessingPanel
             status={state.status}
             error={state.error}
@@ -125,8 +131,8 @@ export function PreviewPage() {
             onRetry={() => void runProcess()}
             onDismiss={session.dismissError}
           />
-        )}
-      </div>
+        </div>
+      )}
     </section>
   );
 }

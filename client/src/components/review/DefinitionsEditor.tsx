@@ -24,7 +24,7 @@ export function DefinitionsEditor({
       {definitions.length === 0 ? <EmptyNote>No definitions yet.</EmptyNote> : null}
       <ol className="divide-y divide-line">
         {definitions.map((d, i) => (
-          <li key={d.id} aria-label={`Definition ${i + 1}`} className="py-5 first:pt-2">
+          <li key={d.id} aria-label={`Definition ${i + 1}`} className="py-3.5 first:pt-1">
             <div className="flex items-center gap-2">
               <ItemNumber n={i + 1} />
               <TopicSelect

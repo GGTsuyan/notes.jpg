@@ -18,7 +18,7 @@ export function QuizEditor({ quiz, topics }: { quiz: QuizQuestion[]; topics: Top
       {quiz.length === 0 ? <EmptyNote>No quiz questions yet.</EmptyNote> : null}
       <ol className="divide-y divide-line">
         {quiz.map((q, i) => (
-          <li key={q.id} aria-label={`Question ${i + 1}`} className="py-6 first:pt-2">
+          <li key={q.id} aria-label={`Question ${i + 1}`} className="py-4 first:pt-1">
             <div className="flex items-center gap-2">
               <ItemNumber n={i + 1} />
               <TopicSelect

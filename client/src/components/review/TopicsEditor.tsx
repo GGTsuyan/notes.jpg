@@ -18,7 +18,7 @@ export function TopicsEditor({ topics }: { topics: Topic[] }) {
       {topics.length === 0 ? <EmptyNote>No topics yet.</EmptyNote> : null}
       <ol className="divide-y divide-line">
         {topics.map((topic, i) => (
-          <li key={topic.id} aria-label={`Topic ${i + 1}`} className="py-6 first:pt-2">
+          <li key={topic.id} aria-label={`Topic ${i + 1}`} className="py-4 first:pt-1">
             <div className="flex items-start gap-2">
               <TextField
                 id={fieldId.topicTitle(topic.id)}
@@ -30,7 +30,7 @@ export function TopicsEditor({ topics }: { topics: Topic[] }) {
                 maxLength={LIMITS.title}
                 required
                 onChange={(title) => edit({ type: 'updateTopic', id: topic.id, title })}
-                inputClassName="text-[17px] font-semibold tracking-tight"
+                inputClassName="text-[16px] font-semibold tracking-tight"
                 className="flex-1"
               />
               <RowActions
@@ -54,7 +54,7 @@ export function TopicsEditor({ topics }: { topics: Topic[] }) {
               value={topic.summary}
               maxLength={LIMITS.longText}
               onChange={(summary) => edit({ type: 'updateTopic', id: topic.id, summary })}
-              inputClassName="text-[15px] leading-relaxed text-ink-muted"
+              inputClassName="text-[14px] leading-relaxed text-ink-muted"
               className="mt-2"
             />
             <KeyPoints topic={topic} />
@@ -79,7 +79,7 @@ function KeyPoints({ topic }: { topic: Topic }) {
   const points = topic.keyPoints;
 
   return (
-    <div className="mt-4">
+    <div className="mt-2">
       <p className="text-[12px] font-medium text-ink-subtle" id={`edit-topic-${topic.id}-points`}>
         Key points
       </p>

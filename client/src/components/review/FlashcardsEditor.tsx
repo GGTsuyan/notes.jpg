@@ -24,7 +24,7 @@ export function FlashcardsEditor({
       {flashcards.length === 0 ? <EmptyNote>No flashcards yet.</EmptyNote> : null}
       <ol className="divide-y divide-line">
         {flashcards.map((card, i) => (
-          <li key={card.id} aria-label={`Flashcard ${i + 1}`} className="py-5 first:pt-2">
+          <li key={card.id} aria-label={`Flashcard ${i + 1}`} className="py-3.5 first:pt-1">
             <div className="flex items-center gap-2">
               <ItemNumber n={i + 1} />
               <TopicSelect

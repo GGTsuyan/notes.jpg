@@ -209,7 +209,7 @@ export function ExportPage() {
       <label
         key={option.id}
         htmlFor={inputId}
-        className={`flex gap-4 py-4 transition-colors duration-150 ${
+        className={`flex gap-3 py-2.5 transition-colors duration-150 ${
           disabled ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-black/[0.015]'
         }`}
       >
@@ -240,7 +240,7 @@ export function ExportPage() {
           </span>
           <span
             id={`${inputId}-desc`}
-            className={`mt-0.5 block text-[14px] ${disabled ? 'text-ink-subtle' : 'text-ink-muted'}`}
+            className={`mt-0 block text-[13px] leading-snug ${disabled ? 'text-ink-subtle' : 'text-ink-muted'}`}
           >
             {option.description}
             {!disabled && option.note ? (
@@ -256,15 +256,25 @@ export function ExportPage() {
   };
 
   return (
-    <section className="mx-auto w-full max-w-2xl pt-4 pb-16 sm:pt-8">
-      <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">Choose a format</h1>
-      <p className="mt-2 text-[15px] text-ink-muted">
+    <section className="mx-auto w-full max-w-2xl pt-1 pb-24 sm:pt-4">
+      <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Choose a format</h1>
+      <p className="mt-1 text-[14px] text-ink-muted">
         Files are made from your reviewed notes, “{data.title}”.
       </p>
       {state.origin ? (
         <p className="mt-1 text-[13px] text-ink-subtle">
           Opened from {state.origin.filename}. New files get a new name, so the original isn’t
           replaced.
+        </p>
+      ) : null}
+
+      <p aria-live="polite" className="mt-3 text-[13px] text-ink-muted empty:hidden">
+        {message}
+      </p>
+      {renameHelp ? <RenameHelp filename={renameHelp} /> : null}
+      {error ? (
+        <p role="alert" className="mt-1 text-[13px] text-[#9a3412]">
+          {error}
         </p>
       ) : null}
 
@@ -295,46 +305,38 @@ export function ExportPage() {
         </div>
       ) : null}
 
-      <fieldset className="mt-8">
+      <fieldset className="mt-5">
         <legend className="sr-only">Export format</legend>
         <div className="border-y border-line">{renderOption(flagship)}</div>
-        <p className="mt-8 mb-2 text-[13px] text-ink-subtle">Or download one format</p>
+        <p className="mt-5 mb-1 text-[12.5px] text-ink-subtle">Or download one format</p>
         <div className="divide-y divide-line border-y border-line">{others.map(renderOption)}</div>
       </fieldset>
 
-      <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0 text-[14px]">
-          <span className="text-ink-subtle">File name </span>
-          {filenamePreview ? (
-            <span data-testid="filename-preview" className="font-medium break-all text-ink">
-              {filenamePreview}
-            </span>
-          ) : (
-            <span className="text-ink-subtle">— choose an available format</span>
-          )}
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-paper/90 backdrop-blur supports-[backdrop-filter]:bg-paper/75">
+        <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-3 px-5 py-2.5 sm:px-8">
+          <div className="min-w-0 text-[13px] leading-snug">
+            <span className="text-ink-subtle">File name </span>
+            {filenamePreview ? (
+              <span data-testid="filename-preview" className="font-medium break-all text-ink">
+                {filenamePreview}
+              </span>
+            ) : (
+              <span className="text-ink-subtle">— choose an available format</span>
+            )}
+          </div>
+          <button
+            type="button"
+            className={`${primaryButton} h-10 shrink-0`}
+            disabled={!current || busy}
+            onClick={() => void generate()}
+            aria-busy={busy}
+          >
+            {busy ? 'Generating…' : 'Generate'}
+          </button>
         </div>
-        <button
-          type="button"
-          className={primaryButton}
-          disabled={!current || busy}
-          onClick={() => void generate()}
-          aria-busy={busy}
-        >
-          {busy ? 'Generating…' : 'Generate'}
-        </button>
       </div>
 
-      <p aria-live="polite" className="mt-3 text-[14px] text-ink-muted">
-        {message}
-      </p>
-      {renameHelp ? <RenameHelp filename={renameHelp} /> : null}
-      {error ? (
-        <p role="alert" className="mt-1 text-[14px] text-[#9a3412]">
-          {error}
-        </p>
-      ) : null}
-
-      <div className="mt-8">
+      <div className="mt-6">
         <Link to="/review" className={textLink}>
           Back to review
         </Link>
@@ -352,7 +354,7 @@ function RenameHelp({ filename }: { filename: string }) {
     ['.zip', 'everything in one package: each format, the study data and any photos.'],
   ];
   return (
-    <div data-testid="rename-help" className="mt-6 border-l-2 border-line pl-4 text-[14px]">
+    <div data-testid="rename-help" className="mt-3 border-l-2 border-line pl-3 text-[13px]">
       <p className="text-ink">It opens as a picture. Rename it to use it another way:</p>
       <dl className="mt-2 space-y-1 text-ink-muted">
         {rows.map(([ext, what]) => (

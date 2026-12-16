@@ -26,17 +26,17 @@ export function DropZone({ onFiles, limits }: DropZoneProps) {
       {...handlers}
       onClick={openPicker}
       data-dragging={isOver || undefined}
-      className={`flex w-full cursor-pointer flex-col items-center rounded-lg border border-dashed px-6 py-10 text-center transition-colors duration-150 sm:py-14 ${
+      className={`flex w-full cursor-pointer flex-col items-center rounded-lg border border-dashed px-6 py-8 text-center transition-colors duration-150 sm:py-12 ${
         isOver ? 'border-ink bg-black/[0.025]' : 'border-[#d6d5d0] hover:border-[#bdbcb6]'
       }`}
     >
       <Upload size={22} strokeWidth={ICON_STROKE} aria-hidden="true" className="text-ink-muted" />
-      <p className="mt-4 text-[15px] text-ink">
+      <p className="mt-3 text-[15px] text-ink">
         {isOver ? 'Drop to add your notes' : 'Drag photos or PDFs of your notes here'}
       </p>
       <button
         type="button"
-        className={`${primaryButton} mt-6`}
+        className={`${primaryButton} mt-5`}
         aria-describedby={hintId}
         onClick={(e) => {
           e.stopPropagation();

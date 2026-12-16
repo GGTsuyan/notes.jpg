@@ -21,7 +21,7 @@ export function PagesEditor({ pages }: { pages: Page[] }) {
       </p>
       <ol className="mt-2 divide-y divide-line">
         {pages.map((page, i) => (
-          <li key={page.id} aria-label={`Page ${i + 1}`} className="py-6">
+          <li key={page.id} aria-label={`Page ${i + 1}`} className="py-4">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[13px]">
               <span className="font-medium text-ink">Page {i + 1}</span>
               <span className="min-w-0 break-all text-ink-subtle">{page.sourceName}</span>
