@@ -1,0 +1,4 @@
+# Pages serves the built client; the API (and its security headers) comes from the origin via the Function.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer

@@ -1,0 +1,58 @@
+import { render } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { App } from '../src/App';
+import { createId, detectKind, type UploadItem } from '../src/lib/files';
+import type { SessionState } from '../src/state/reducer';
+import { SessionProvider } from '../src/state/SessionProvider';
+
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location">{location.pathname}</div>;
+}
+
+export function renderApp(
+  path: string,
+  {
+    initialState,
+    fetchImpl,
+    draftDebounceMs,
+  }: {
+    initialState?: Partial<SessionState>;
+    fetchImpl?: typeof fetch;
+    draftDebounceMs?: number;
+  } = {},
+) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <SessionProvider
+        initialState={initialState}
+        loadConfig={false}
+        fetchImpl={fetchImpl}
+        draftDebounceMs={draftDebounceMs}
+      >
+        <App />
+        <Routes>
+          <Route path="*" element={<LocationProbe />} />
+        </Routes>
+      </SessionProvider>
+    </MemoryRouter>,
+  );
+}
+
+export function makeFile(name: string, type: string, size = 1024, lastModified = 1): File {
+  const file = new File([new Uint8Array(Math.min(size, 16))], name, { type, lastModified });
+  if (size !== file.size) Object.defineProperty(file, 'size', { value: size });
+  return file;
+}
+
+export function makeItem(name: string, type = 'image/jpeg', size = 2048): UploadItem {
+  const file = makeFile(name, type, size);
+  return { id: createId(), file, kind: detectKind(file)!, url: `blob:test/${name}` };
+}
+
+export function jsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}

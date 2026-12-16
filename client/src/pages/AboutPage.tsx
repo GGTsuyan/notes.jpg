@@ -1,0 +1,61 @@
+import { ArrowLeft } from 'lucide-react';
+import { Link } from 'react-router';
+import { textLink } from '../components/ui';
+
+/** Short privacy + limitations page. Full versions: docs/PRIVACY.md and docs/LIMITATIONS.md. */
+export function AboutPage() {
+  return (
+    <article className="mx-auto w-full max-w-2xl flex-1 pb-24 pt-6" data-testid="about-page">
+      <h1 className="text-2xl font-semibold tracking-tight">Privacy and limits</h1>
+
+      <h2 className="mt-8 text-[17px] font-semibold">Where your notes go</h2>
+      <ul className="mt-3 list-disc space-y-2 pl-5 text-[15px] leading-relaxed text-ink-muted">
+        <li>
+          To read your notes, the photos or PDFs you upload are sent to Google’s Gemini API. On
+          Google’s free tier, Google’s terms say submitted content may be used to improve its
+          products and may be read by human reviewers. Google advises not to submit sensitive,
+          confidential or personal information to free services. Please don’t upload documents like
+          that.
+        </li>
+        <li>
+          notes.jpg itself does not store your notes or files: they are processed in memory and your
+          draft stays in your own browser. The hosting service may still keep ordinary server logs.
+        </li>
+        <li>
+          Making a file (PDF, Word, notes.jpg…) and reopening a notes.jpg does not use the AI at
+          all.
+        </li>
+      </ul>
+
+      <h2 className="mt-8 text-[17px] font-semibold">Good to know</h2>
+      <ul className="mt-3 list-disc space-y-2 pl-5 text-[15px] leading-relaxed text-ink-muted">
+        <li>
+          The free service can be asleep: the first visit after a quiet period may take a minute.
+        </li>
+        <li>
+          There is a daily limit on how many times notes can be read. If it is reached, try again
+          tomorrow.
+        </li>
+        <li>
+          Handwriting is read by AI and can contain mistakes. Check the text before you study from
+          it.
+        </li>
+        <li>
+          Chat apps shrink photos and remove the hidden study layers inside a notes.jpg. Send it as
+          a file or document, not as a photo.
+        </li>
+        <li>
+          Chinese, Japanese, Korean and emoji characters do not appear in the PDF (they are in the
+          other formats).
+        </li>
+      </ul>
+
+      <div className="mt-10">
+        <Link to="/" className={textLink}>
+          <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
+          Back to home
+        </Link>
+      </div>
+    </article>
+  );
+}

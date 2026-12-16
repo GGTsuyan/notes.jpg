@@ -1,0 +1,109 @@
+import type { StudyData } from '@notes-jpg/shared';
+import type { SessionOrigin } from '../lib/exportFiles';
+import type { UploadItem } from '../lib/files';
+import { applyStudyEdit, type StudyEdit } from './studyEdits';
+
+export type ProcessingStatus = 'idle' | 'uploading' | 'processing' | 'error';
+
+export interface ProcessingError {
+  code: string;
+  message: string;
+  retryable: boolean;
+}
+
+export interface SessionState {
+  /** Uploaded files in page order. */
+  files: UploadItem[];
+  status: ProcessingStatus;
+  error: ProcessingError | null;
+  /** Current study data (from processing, or restored from the localStorage draft). */
+  studyData: StudyData | null;
+  /** Set when the session was opened from a notes.jpg / .html / .zip / .json export. */
+  origin: SessionOrigin | null;
+  /**
+   * Original page files that belong to the study data but must NOT be (re)processed: originals
+   * restored from an opened export and pages added later with "Add pages". They go into the
+   * exported package next to `files`. Never sent to /api/process again.
+   */
+  keptOriginals: UploadItem[];
+}
+
+export type SessionAction =
+  | { type: 'addFiles'; items: UploadItem[] }
+  | { type: 'removeFile'; id: string }
+  | { type: 'moveFile'; id: string; toIndex: number }
+  | { type: 'setPageCount'; id: string; pageCount: number }
+  | { type: 'setStatus'; status: ProcessingStatus; error?: ProcessingError | null }
+  | { type: 'setStudyData'; data: StudyData | null }
+  /** A content edit on the StudyData draft; `at` (ISO time) becomes `updatedAt`. */
+  | { type: 'editStudy'; edit: StudyEdit; at: string }
+  /** Puts back a snapshot (undo of a removal). */
+  | { type: 'restoreStudyData'; data: StudyData; at: string }
+  /** Opened an export: its data, where it came from and its restored originals. */
+  | { type: 'openImported'; data: StudyData; origin: SessionOrigin; items: UploadItem[] }
+  /** "Add pages": merged data + the newly read files (kept as originals). */
+  | { type: 'pagesAdded'; data: StudyData; items: UploadItem[] }
+  | { type: 'reset' };
+
+export const initialSessionState: SessionState = {
+  files: [],
+  status: 'idle',
+  error: null,
+  studyData: null,
+  origin: null,
+  keptOriginals: [],
+};
+
+export function sessionReducer(state: SessionState, action: SessionAction): SessionState {
+  switch (action.type) {
+    case 'addFiles':
+      return { ...state, files: [...state.files, ...action.items], status: 'idle', error: null };
+    case 'removeFile':
+      return { ...state, files: state.files.filter((f) => f.id !== action.id) };
+    case 'moveFile': {
+      const from = state.files.findIndex((f) => f.id === action.id);
+      const to = Math.max(0, Math.min(state.files.length - 1, action.toIndex));
+      if (from < 0 || from === to) return state;
+      const files = [...state.files];
+      const [item] = files.splice(from, 1);
+      files.splice(to, 0, item!);
+      return { ...state, files };
+    }
+    case 'setPageCount':
+      return {
+        ...state,
+        files: state.files.map((f) =>
+          f.id === action.id ? { ...f, pageCount: action.pageCount } : f,
+        ),
+      };
+    case 'setStatus':
+      return { ...state, status: action.status, error: action.error ?? null };
+    case 'setStudyData':
+      // Fresh data from processing starts a new session: it no longer comes from an opened file.
+      return { ...state, studyData: action.data, origin: null, keptOriginals: [] };
+    case 'openImported':
+      return {
+        ...initialSessionState,
+        studyData: action.data,
+        origin: action.origin,
+        keptOriginals: action.items,
+      };
+    case 'pagesAdded':
+      return {
+        ...state,
+        studyData: action.data,
+        keptOriginals: [...state.keptOriginals, ...action.items],
+        status: 'idle',
+        error: null,
+      };
+    case 'editStudy': {
+      if (!state.studyData) return state;
+      const studyData = applyStudyEdit(state.studyData, action.edit, action.at);
+      return studyData === state.studyData ? state : { ...state, studyData };
+    }
+    case 'restoreStudyData':
+      return { ...state, studyData: { ...action.data, updatedAt: action.at } };
+    case 'reset':
+      return { ...initialSessionState };
+  }
+}

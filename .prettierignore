@@ -1,0 +1,14 @@
+node_modules
+dist
+coverage
+test-results
+playwright-report
+package-lock.json
+# Hand-written planning docs are not auto-formatted
+*.md
+# Placeholders like {{APP}} must stay byte-exact (see server/src/exports/html.ts)
+server/src/exports/html-template/template.html
+# Generated sample output and throwaway spikes
+docs/samples/*.html
+docs/spikes/
+.wrangler

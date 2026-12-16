@@ -1,0 +1,287 @@
+{
+  "schemaVersion": 1,
+  "title": "Biology Notes — The Cell",
+  "subject": "General Biology 1",
+  "language": ["en", "fil"],
+  "createdAt": "2026-12-15T08:00:00.000Z",
+  "updatedAt": "2026-12-15T09:30:00.000Z",
+  "pages": [
+    {
+      "id": "p1",
+      "sourceName": "biology-notes.jpg",
+      "extractedText": "THE CELL — basic unit of life\n\nCell theory (Schleiden, Schwann, Virchow):\n1. All living things are made of cells\n2. Cell = basic unit of structure & function\n3. All cells come from pre-existing cells\n\nProkaryotic vs eukaryotic\n- prokaryote: no nucleus, DNA in nucleoid (bacteria)\n- eukaryote: has nucleus + membrane-bound organelles (plants, animals, fungi)\n\nPlasma membrane = phospholipid bilayer, selectively permeable",
+      "confidence": "high",
+      "unclearSegments": []
+    },
+    {
+      "id": "p2",
+      "sourceName": "biology-notes-2.jpg",
+      "extractedText": "ORGANELLES\nnucleus — control center, holds DNA\nmitochondria — powerhouse, cellular respiration → ATP\nribosomes — protein synthesis\nrough ER — has ribosomes, makes proteins\nsmooth ER — lipids, detox\nGolgi — packages & ships proteins\nchloroplast (plants only) — photosynthesis\n\nTandaan: ang mitochondria ay may sariling DNA! [unclear] endosymbiotic theory",
+      "confidence": "medium",
+      "unclearSegments": ["word before “endosymbiotic theory”"]
+    }
+  ],
+  "topics": [
+    {
+      "id": "t1",
+      "title": "Cell theory",
+      "summary": "Every living thing is made of cells. The cell is the smallest unit that carries out the functions of life, and new cells only come from cells that already exist.",
+      "keyPoints": [
+        "All living things are made of one or more cells",
+        "The cell is the basic unit of structure and function",
+        "All cells come from pre-existing cells (Virchow)"
+      ]
+    },
+    {
+      "id": "t2",
+      "title": "Prokaryotic and eukaryotic cells",
+      "summary": "Prokaryotes such as bacteria have no nucleus; their DNA sits in a region called the nucleoid. Eukaryotes — plants, animals and fungi — keep their DNA in a nucleus and have membrane-bound organelles.",
+      "keyPoints": [
+        "Prokaryotes: no nucleus, DNA in the nucleoid",
+        "Eukaryotes: nucleus and membrane-bound organelles",
+        "Both have a plasma membrane, cytoplasm and ribosomes"
+      ]
+    },
+    {
+      "id": "t3",
+      "title": "Organelles and their jobs",
+      "summary": "Inside a eukaryotic cell, each organelle has a specific job, from storing DNA to building proteins and releasing energy.",
+      "keyPoints": [
+        "Nucleus: control center that holds the DNA",
+        "Mitochondria: cellular respiration, which makes ATP",
+        "Ribosomes and rough ER: protein synthesis",
+        "Golgi apparatus: packages and ships proteins",
+        "Chloroplasts (plants only): photosynthesis"
+      ]
+    },
+    {
+      "id": "t4",
+      "title": "The plasma membrane",
+      "summary": "A phospholipid bilayer that surrounds the cell and is selectively permeable: it decides what enters and leaves.",
+      "keyPoints": ["Made of a phospholipid bilayer", "Selectively permeable"]
+    }
+  ],
+  "definitions": [
+    {
+      "id": "d1",
+      "term": "Cell",
+      "definition": "The basic unit of structure and function in all living things.",
+      "topicId": "t1"
+    },
+    {
+      "id": "d2",
+      "term": "Prokaryote",
+      "definition": "A cell without a nucleus or membrane-bound organelles, such as a bacterium.",
+      "topicId": "t2"
+    },
+    {
+      "id": "d3",
+      "term": "Eukaryote",
+      "definition": "A cell whose DNA is enclosed in a nucleus and that has membrane-bound organelles.",
+      "topicId": "t2"
+    },
+    {
+      "id": "d4",
+      "term": "Nucleoid",
+      "definition": "The region of a prokaryotic cell where its DNA is found.",
+      "topicId": "t2"
+    },
+    {
+      "id": "d5",
+      "term": "ATP",
+      "definition": "Adenosine triphosphate, the molecule cells use to store and transfer energy.",
+      "topicId": "t3"
+    },
+    {
+      "id": "d6",
+      "term": "Selectively permeable",
+      "definition": "Letting some substances pass through while keeping others out.",
+      "topicId": "t4"
+    },
+    {
+      "id": "d7",
+      "term": "Endosymbiotic theory",
+      "definition": "The idea that mitochondria and chloroplasts were once free-living prokaryotes taken in by a larger cell."
+    }
+  ],
+  "flashcards": [
+    {
+      "id": "f1",
+      "front": "What are the three parts of the cell theory?",
+      "back": "All living things are made of cells; the cell is the basic unit of structure and function; all cells come from pre-existing cells.",
+      "topicId": "t1"
+    },
+    {
+      "id": "f2",
+      "front": "Which scientist said that all cells come from pre-existing cells?",
+      "back": "Rudolf Virchow",
+      "topicId": "t1"
+    },
+    {
+      "id": "f3",
+      "front": "Where is the DNA of a prokaryote found?",
+      "back": "In the nucleoid",
+      "topicId": "t2"
+    },
+    {
+      "id": "f4",
+      "front": "Give two examples of eukaryotes.",
+      "back": "Plants and animals (also fungi and protists)",
+      "topicId": "t2"
+    },
+    {
+      "id": "f5",
+      "front": "What is the powerhouse of the cell?",
+      "back": "The mitochondrion — it makes ATP through cellular respiration",
+      "topicId": "t3"
+    },
+    {
+      "id": "f6",
+      "front": "Which organelle packages and ships proteins?",
+      "back": "The Golgi apparatus",
+      "topicId": "t3"
+    },
+    {
+      "id": "f7",
+      "front": "What is the difference between rough and smooth ER?",
+      "back": "Rough ER has ribosomes and makes proteins; smooth ER makes lipids and helps with detoxification.",
+      "topicId": "t3"
+    },
+    {
+      "id": "f8",
+      "front": "Saan nagaganap ang photosynthesis?",
+      "back": "Sa chloroplast (plants only)",
+      "topicId": "t3"
+    },
+    {
+      "id": "f9",
+      "front": "What is the plasma membrane made of?",
+      "back": "A phospholipid bilayer",
+      "topicId": "t4"
+    },
+    {
+      "id": "f10",
+      "front": "What does “selectively permeable” mean?",
+      "back": "It lets some substances through and keeps others out.",
+      "topicId": "t4"
+    }
+  ],
+  "quiz": [
+    {
+      "id": "q1",
+      "question": "Which organelle produces most of the cell’s ATP?",
+      "choices": ["Nucleus", "Mitochondrion", "Golgi apparatus", "Ribosome"],
+      "answerIndex": 1,
+      "explanation": "Mitochondria carry out cellular respiration, which releases energy stored as ATP.",
+      "topicId": "t3"
+    },
+    {
+      "id": "q2",
+      "question": "Which of these cells has no nucleus?",
+      "choices": ["Plant cell", "Animal cell", "Bacterium", "Fungal cell"],
+      "answerIndex": 2,
+      "explanation": "Bacteria are prokaryotes: their DNA is in the nucleoid, not in a nucleus.",
+      "topicId": "t2"
+    },
+    {
+      "id": "q3",
+      "question": "“All cells come from pre-existing cells” is part of which idea?",
+      "choices": ["Cell theory", "Endosymbiotic theory", "Theory of evolution"],
+      "answerIndex": 0,
+      "explanation": "It is the third part of the cell theory, credited to Rudolf Virchow.",
+      "topicId": "t1"
+    },
+    {
+      "id": "q4",
+      "question": "What is the main job of ribosomes?",
+      "choices": ["Making lipids", "Protein synthesis", "Photosynthesis", "Storing DNA"],
+      "answerIndex": 1,
+      "explanation": "Ribosomes build proteins, either free in the cytoplasm or on the rough ER.",
+      "topicId": "t3"
+    },
+    {
+      "id": "q5",
+      "question": "The plasma membrane is described as selectively permeable. This means it…",
+      "choices": [
+        "lets every substance pass freely",
+        "blocks every substance",
+        "lets some substances through and keeps others out",
+        "only lets water through"
+      ],
+      "answerIndex": 2,
+      "explanation": "The phospholipid bilayer controls what enters and leaves the cell.",
+      "topicId": "t4"
+    },
+    {
+      "id": "q6",
+      "question": "Which organelle is found in plant cells but not in animal cells?",
+      "choices": ["Mitochondrion", "Chloroplast", "Ribosome", "Nucleus"],
+      "answerIndex": 1,
+      "explanation": "Chloroplasts carry out photosynthesis, which only plants (and algae) do.",
+      "topicId": "t3"
+    }
+  ],
+  "mindMap": {
+    "id": "m0",
+    "label": "The Cell",
+    "children": [
+      {
+        "id": "m1",
+        "label": "Cell theory",
+        "children": [
+          { "id": "m11", "label": "All living things are made of cells", "children": [] },
+          { "id": "m12", "label": "Basic unit of life", "children": [] },
+          { "id": "m13", "label": "Cells come from cells", "children": [] }
+        ]
+      },
+      {
+        "id": "m2",
+        "label": "Cell types",
+        "children": [
+          {
+            "id": "m21",
+            "label": "Prokaryotic",
+            "children": [
+              { "id": "m211", "label": "No nucleus", "children": [] },
+              { "id": "m212", "label": "Bacteria", "children": [] }
+            ]
+          },
+          {
+            "id": "m22",
+            "label": "Eukaryotic",
+            "children": [
+              { "id": "m221", "label": "Nucleus", "children": [] },
+              { "id": "m222", "label": "Plants, animals, fungi", "children": [] }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "m3",
+        "label": "Organelles",
+        "children": [
+          { "id": "m31", "label": "Nucleus — holds DNA", "children": [] },
+          { "id": "m32", "label": "Mitochondria — ATP", "children": [] },
+          { "id": "m33", "label": "Ribosomes — proteins", "children": [] },
+          { "id": "m34", "label": "Golgi — packaging", "children": [] },
+          { "id": "m35", "label": "Chloroplast — photosynthesis", "children": [] }
+        ]
+      },
+      {
+        "id": "m4",
+        "label": "Plasma membrane",
+        "children": [
+          { "id": "m41", "label": "Phospholipid bilayer", "children": [] },
+          { "id": "m42", "label": "Selectively permeable", "children": [] }
+        ]
+      }
+    ]
+  },
+  "warnings": [
+    {
+      "code": "unclear_text",
+      "message": "One word on page 2, just before “endosymbiotic theory”, was hard to read.",
+      "pageId": "p2"
+    }
+  ]
+}

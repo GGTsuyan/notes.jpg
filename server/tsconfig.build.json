@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "rootDir": "src",
+    "outDir": "dist",
+    "sourceMap": true,
+    // Resolve @notes-jpg/shared to its built output (shared/dist) for the production build.
+    "customConditions": []
+  },
+  "include": ["src"]
+}

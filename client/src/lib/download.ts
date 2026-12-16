@@ -1,0 +1,26 @@
+import { extensionOf, slugify, type UploadItem } from './files';
+
+/** Triggers a browser download of a Blob/File under `filename`. */
+export function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.rel = 'noopener';
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // Give the browser a moment to start the download before releasing the URL.
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** File names for downloading original images: `title.jpg`, or `title-page-1.jpg`, … for several. */
+export function originalImageNames(title: string, images: readonly UploadItem[]): string[] {
+  const slug = slugify(title);
+  return images.map((item, index) => {
+    const ext =
+      extensionOf(item.file.name) === 'jpeg' ? 'jpg' : extensionOf(item.file.name) || 'jpg';
+    return images.length === 1 ? `${slug}.${ext}` : `${slug}-page-${index + 1}.${ext}`;
+  });
+}

@@ -1,0 +1,9 @@
+# Cloudflare Pages (free plan). Used by `npx wrangler pages dev client/dist` and by the Pages project.
+name = "notes-jpg"
+compatibility_date = "2025-01-01"
+pages_build_output_dir = "client/dist"
+
+# Set the real origin in the Pages dashboard (Settings > Variables) or in .dev.vars for local runs:
+#   ORIGIN_URL=https://YOUR-USER-notes-jpg.hf.space
+[vars]
+ORIGIN_URL = ""

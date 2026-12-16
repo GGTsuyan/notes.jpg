@@ -1,0 +1,176 @@
+import { z } from 'zod';
+
+const emptyToUndefined = (value: unknown) =>
+  typeof value === 'string' && value.trim() === '' ? undefined : value;
+
+const intInRange = (min: number, max: number, fallback: number) =>
+  z.preprocess(emptyToUndefined, z.coerce.number().int().min(min).max(max).default(fallback));
+
+const EnvSchema = z.object({
+  NODE_ENV: z.preprocess(
+    emptyToUndefined,
+    z.enum(['development', 'production', 'test']).default('development'),
+  ),
+  PORT: intInRange(1, 65_535, 3001),
+  /** Interface to bind. Unset = Node's default (all interfaces, IPv4 + IPv6); the Docker image sets 0.0.0.0. */
+  HOST: z.preprocess(emptyToUndefined, z.string().trim().max(255).optional()),
+  GEMINI_API_KEY: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+  GEMINI_MODEL: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9._-]+$/, 'GEMINI_MODEL must be a plain model id')
+      .default('gemini-3.5-flash-lite'),
+  ),
+  AI_TIMEOUT_MS: intInRange(5_000, 600_000, 90_000),
+  MAX_FILES: intInRange(1, 50, 10),
+  MAX_FILE_MB: intInRange(1, 50, 10),
+  /** Max size of a notes.jpg / .html / .zip / .json opened via /api/import. */
+  MAX_IMPORT_MB: intInRange(1, 200, 40),
+  /** Max total bytes of one /api/process request (all files) and of the originals of one export. */
+  MAX_UPLOAD_MB: intInRange(1, 500, 50),
+  DAILY_QUOTA: intInRange(1, 1_000_000, 200),
+  /** Per-IP limits (per minute unless noted). Counters are per process (D79). */
+  RATE_LIMIT_PER_MIN: intInRange(1, 10_000, 10),
+  AI_PER_IP_PER_DAY: intInRange(1, 1_000_000, 50),
+  RATE_LIMIT_IMPORT_PER_MIN: intInRange(1, 10_000, 10),
+  RATE_LIMIT_EXPORT_PER_MIN: intInRange(1, 10_000, 30),
+  RATE_LIMIT_BUILD_PER_MIN: intInRange(1, 10_000, 10),
+  /** Concurrency caps (memory protection, D80). */
+  AI_CONCURRENCY: intInRange(1, 32, 2),
+  IMPORT_CONCURRENCY: intInRange(1, 32, 2),
+  EXPORT_CONCURRENCY: intInRange(1, 16, 1),
+  EXPORT_QUEUE: intInRange(0, 100, 4),
+  EXPORT_TIMEOUT_MS: intInRange(5_000, 600_000, 60_000),
+  /** Build exports in worker threads (default) or on the main thread ("false"). */
+  EXPORT_WORKERS: z.preprocess(emptyToUndefined, z.enum(['true', 'false']).default('true')),
+  /** HTTP server timeouts (slow-client protection). */
+  HEADERS_TIMEOUT_MS: intInRange(1_000, 120_000, 20_000),
+  REQUEST_TIMEOUT_MS: intInRange(5_000, 3_600_000, 300_000),
+  /**
+   * Express `trust proxy`: "false", "true" (never behind an untrusted network), a hop count such
+   * as "1", or a comma list of addresses/subnets/presets ("loopback, 10.0.0.0/8"). Default: 1 in
+   * production (one reverse proxy, as on Render/Railway/Fly), false otherwise.
+   */
+  TRUST_PROXY: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .trim()
+      .max(500)
+      .regex(/^[A-Za-z0-9.:/, _-]+$/, 'TRUST_PROXY must be true, false, a number or addresses')
+      .optional(),
+  ),
+  /** Built client to serve (default: ../client/dist next to the server package, if present). */
+  CLIENT_DIST: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+});
+
+export type TrustProxy = boolean | number | string;
+
+/** Parses TRUST_PROXY (see EnvSchema) into an Express `trust proxy` value. */
+export function parseTrustProxy(value: string | undefined, isProduction: boolean): TrustProxy {
+  if (value === undefined) return isProduction ? 1 : false;
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  if (/^\d+$/.test(value)) return Number(value);
+  return value
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .join(',');
+}
+
+export interface Config {
+  nodeEnv: 'development' | 'production' | 'test';
+  isProduction: boolean;
+  port: number;
+  /** Interface to bind; undefined = all interfaces (Node default). */
+  host: string | undefined;
+  /** Express `trust proxy` setting (per-IP rate limits need the real client IP). */
+  trustProxy: TrustProxy;
+  /** Absolute or relative path of the built client to serve; undefined = default location. */
+  clientDist: string | undefined;
+  gemini: {
+    /** Server-side only. Never send to the client or log it. */
+    apiKey: string | undefined;
+    model: string;
+    /** Abort a Gemini request after this many milliseconds. */
+    timeoutMs: number;
+  };
+  limits: {
+    maxFiles: number;
+    maxFileBytes: number;
+    /** Max size of one file opened via /api/import (an export can carry all its originals). */
+    importMaxBytes: number;
+    /** Total bytes of one upload request (process files, export originals). */
+    maxUploadBytes: number;
+    dailyQuota: number;
+    /** /api/process per IP per minute. */
+    rateLimitPerMin: number;
+    /** /api/process per IP per day (successful reads only). */
+    aiPerIpPerDay: number;
+    importPerMin: number;
+    /** html/pdf/docx exports per IP per minute. */
+    exportPerMin: number;
+    /** zip/jpg (package builds) per IP per minute. */
+    buildPerMin: number;
+  };
+  concurrency: {
+    ai: number;
+    import: number;
+    /** Export builds running at once (= worker threads). */
+    export: number;
+    /** Export requests allowed to wait for a free builder; more → 503 SERVER_BUSY. */
+    exportQueue: number;
+    exportTimeoutMs: number;
+    exportWorkers: boolean;
+  };
+  server: { headersTimeoutMs: number; requestTimeoutMs: number };
+}
+
+export class ConfigError extends Error {
+  override name = 'ConfigError';
+}
+
+/** Parse and validate configuration from an env-like object. Throws ConfigError on invalid input. */
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const parsed = EnvSchema.safeParse(env);
+  if (!parsed.success) {
+    const problems = parsed.error.issues
+      .map((issue) => `  - ${issue.path.join('.') || '(env)'}: ${issue.message}`)
+      .join('\n');
+    throw new ConfigError(`Invalid environment configuration:\n${problems}`);
+  }
+  const e = parsed.data;
+  return {
+    nodeEnv: e.NODE_ENV,
+    isProduction: e.NODE_ENV === 'production',
+    port: e.PORT,
+    host: e.HOST,
+    trustProxy: parseTrustProxy(e.TRUST_PROXY, e.NODE_ENV === 'production'),
+    clientDist: e.CLIENT_DIST,
+    gemini: { apiKey: e.GEMINI_API_KEY, model: e.GEMINI_MODEL, timeoutMs: e.AI_TIMEOUT_MS },
+    limits: {
+      maxFiles: e.MAX_FILES,
+      maxFileBytes: e.MAX_FILE_MB * 1024 * 1024,
+      importMaxBytes: e.MAX_IMPORT_MB * 1024 * 1024,
+      maxUploadBytes: e.MAX_UPLOAD_MB * 1024 * 1024,
+      dailyQuota: e.DAILY_QUOTA,
+      rateLimitPerMin: e.RATE_LIMIT_PER_MIN,
+      aiPerIpPerDay: e.AI_PER_IP_PER_DAY,
+      importPerMin: e.RATE_LIMIT_IMPORT_PER_MIN,
+      exportPerMin: e.RATE_LIMIT_EXPORT_PER_MIN,
+      buildPerMin: e.RATE_LIMIT_BUILD_PER_MIN,
+    },
+    concurrency: {
+      ai: e.AI_CONCURRENCY,
+      import: e.IMPORT_CONCURRENCY,
+      export: e.EXPORT_CONCURRENCY,
+      exportQueue: e.EXPORT_QUEUE,
+      exportTimeoutMs: e.EXPORT_TIMEOUT_MS,
+      exportWorkers: e.EXPORT_WORKERS === 'true',
+    },
+    server: { headersTimeoutMs: e.HEADERS_TIMEOUT_MS, requestTimeoutMs: e.REQUEST_TIMEOUT_MS },
+  };
+}

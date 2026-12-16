@@ -1,0 +1,19 @@
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo
+.DS_Store
+.vite/
+
+# Playwright smoke test artifacts
+e2e/fixtures/
+e2e/screenshots/
+.space-out/
+.dev.vars
+.wrangler/

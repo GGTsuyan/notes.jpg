@@ -1,0 +1,141 @@
+import { LIMITS, type Topic } from '@notes-jpg/shared';
+import { fieldId } from '../../lib/issues';
+import { useEditor } from './editorContext';
+import { AddButton, EmptyNote, RowActions, TextField } from './fields';
+
+export function TopicsEditor({ topics }: { topics: Topic[] }) {
+  const { edit, newId, announce, focusField } = useEditor();
+
+  const addTopic = () => {
+    const id = newId('t');
+    edit({ type: 'addItem', collection: 'topics', id });
+    announce(`Topic ${topics.length + 1} added`);
+    focusField(fieldId.topicTitle(id));
+  };
+
+  return (
+    <div>
+      {topics.length === 0 ? <EmptyNote>No topics yet.</EmptyNote> : null}
+      <ol className="divide-y divide-line">
+        {topics.map((topic, i) => (
+          <li key={topic.id} aria-label={`Topic ${i + 1}`} className="py-6 first:pt-2">
+            <div className="flex items-start gap-2">
+              <TextField
+                id={fieldId.topicTitle(topic.id)}
+                label={`Topic ${i + 1} title`}
+                hideLabel
+                errorName="Topic title"
+                placeholder="Topic title"
+                value={topic.title}
+                maxLength={LIMITS.title}
+                required
+                onChange={(title) => edit({ type: 'updateTopic', id: topic.id, title })}
+                inputClassName="text-[17px] font-semibold tracking-tight"
+                className="flex-1"
+              />
+              <RowActions
+                name={`topic ${i + 1}`}
+                index={i}
+                count={topics.length}
+                onMove={(delta) => {
+                  edit({ type: 'moveItem', collection: 'topics', id: topic.id, delta });
+                  announce(`Topic moved to position ${i + 1 + delta} of ${topics.length}`);
+                }}
+                onRemove={() => edit({ type: 'removeItem', collection: 'topics', id: topic.id })}
+                buttonIds={() => `edit-topic-${topic.id}-actions`}
+              />
+            </div>
+            <TextField
+              id={`edit-topic-${topic.id}-summary`}
+              label="Summary"
+              hideLabel
+              placeholder="Summary"
+              multiline
+              value={topic.summary}
+              maxLength={LIMITS.longText}
+              onChange={(summary) => edit({ type: 'updateTopic', id: topic.id, summary })}
+              inputClassName="text-[15px] leading-relaxed text-ink-muted"
+              className="mt-2"
+            />
+            <KeyPoints topic={topic} />
+          </li>
+        ))}
+      </ol>
+      <AddButton
+        onClick={addTopic}
+        className="mt-2"
+        disabledReason={
+          topics.length >= LIMITS.maxTopics ? `Up to ${LIMITS.maxTopics} topics` : null
+        }
+      >
+        Add topic
+      </AddButton>
+    </div>
+  );
+}
+
+function KeyPoints({ topic }: { topic: Topic }) {
+  const { edit, announce, focusField } = useEditor();
+  const points = topic.keyPoints;
+
+  return (
+    <div className="mt-4">
+      <p className="text-[12px] font-medium text-ink-subtle" id={`edit-topic-${topic.id}-points`}>
+        Key points
+      </p>
+      {points.length > 0 ? (
+        <ul aria-labelledby={`edit-topic-${topic.id}-points`} className="mt-1 space-y-0.5">
+          {points.map((point, pi) => (
+            // Index keys: key points are plain strings without ids.
+            <li key={pi} className="group/row flex items-start gap-3">
+              <span
+                aria-hidden="true"
+                className="mt-[1.05rem] size-1 shrink-0 rounded-full bg-ink-subtle"
+              />
+              <TextField
+                id={fieldId.keyPoint(topic.id, pi)}
+                label={`Key point ${pi + 1}`}
+                hideLabel
+                errorName="Key point"
+                placeholder="Key point"
+                multiline
+                value={point}
+                maxLength={LIMITS.mediumText}
+                required
+                onChange={(text) =>
+                  edit({ type: 'updateKeyPoint', topicId: topic.id, index: pi, text })
+                }
+                className="flex-1"
+              />
+              <RowActions
+                name={`key point ${pi + 1}`}
+                index={pi}
+                count={points.length}
+                quiet
+                size="sm"
+                onMove={(delta) => {
+                  edit({ type: 'moveKeyPoint', topicId: topic.id, index: pi, delta });
+                  announce(`Key point moved to position ${pi + 1 + delta} of ${points.length}`);
+                }}
+                buttonIds={(index) => `${fieldId.keyPoint(topic.id, index)}-actions`}
+                onRemove={() => edit({ type: 'removeKeyPoint', topicId: topic.id, index: pi })}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <AddButton
+        className="mt-1"
+        onClick={() => {
+          edit({ type: 'addKeyPoint', topicId: topic.id });
+          focusField(fieldId.keyPoint(topic.id, points.length));
+        }}
+        disabledReason={
+          points.length >= LIMITS.maxKeyPoints ? `Up to ${LIMITS.maxKeyPoints} key points` : null
+        }
+      >
+        Add key point
+      </AddButton>
+    </div>
+  );
+}
