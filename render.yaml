@@ -13,9 +13,9 @@ services:
       - key: TRUST_PROXY
         value: "1"
       - key: MAX_UPLOAD_MB
-        value: "15"
+        value: "50"
       - key: MAX_FILE_MB
-        value: "5"
+        value: "20"
       - key: MAX_FILES
         value: "5"
       - key: EXPORT_QUEUE
