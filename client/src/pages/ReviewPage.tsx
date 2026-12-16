@@ -128,7 +128,9 @@ export function ReviewPage() {
           required
           onChange={(title) => editStudy({ type: 'setTitle', title })}
           variant="quiet"
-          inputClassName="text-title font-semibold"
+          multiline
+          singleLine
+          inputClassName="text-doctitle font-semibold text-balance"
         />
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-ink-subtle">
           <TextField

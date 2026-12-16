@@ -24,6 +24,8 @@ interface TextFieldProps {
    */
   required?: boolean;
   multiline?: boolean;
+  /** A multiline box that wraps long text but never takes a line break (the document title). */
+  singleLine?: boolean;
   placeholder?: string;
   /** Name used in the "… can't be empty" message (defaults to the label). */
   errorName?: string;
@@ -43,6 +45,7 @@ export function TextField({
   maxLength,
   required = false,
   multiline = false,
+  singleLine = false,
   placeholder,
   errorName,
   variant = 'line',
@@ -84,9 +87,10 @@ export function TextField({
           ref={ref}
           rows={1}
           {...common}
+          onKeyDown={singleLine ? (e) => e.key === 'Enter' && e.preventDefault() : undefined}
           onChange={(e) => {
             setEdited(true);
-            onChange(e.target.value);
+            onChange(singleLine ? e.target.value.replace(/\s*\n+\s*/g, ' ') : e.target.value);
           }}
           className={`${common.className} resize-none overflow-hidden [field-sizing:content]`}
         />

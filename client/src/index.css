@@ -33,6 +33,10 @@
   --text-title: clamp(1.875rem, 1.6rem + 1.1vw, 2.375rem);
   --text-title--line-height: 1.1;
   --text-title--letter-spacing: -0.033em;
+  /* The document title is user text of any length: smaller on phones, it wraps instead of cutting. */
+  --text-doctitle: clamp(1.5rem, 1.15rem + 1.6vw, 2.375rem);
+  --text-doctitle--line-height: 1.12;
+  --text-doctitle--letter-spacing: -0.033em;
   --text-heading: 1.0625rem;
   --text-heading--line-height: 1.4;
   --text-heading--letter-spacing: -0.015em;
@@ -213,6 +217,23 @@
   .select:focus-visible {
     outline: 2px solid var(--color-ink);
     outline-offset: 0;
+  }
+
+  /* Horizontal scroller with a thin, quiet scrollbar (kept visible so it reads as scrollable). */
+  .scroll-x {
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line-strong) transparent;
+  }
+  .scroll-x::-webkit-scrollbar {
+    height: 4px;
+  }
+  .scroll-x::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scroll-x::-webkit-scrollbar-thumb {
+    background: var(--color-line-strong);
+    border-radius: 999px;
   }
 
   /* Small text roles */

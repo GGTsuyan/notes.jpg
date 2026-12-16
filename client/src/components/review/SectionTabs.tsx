@@ -38,7 +38,7 @@ export function SectionTabs<T extends string>({
   };
 
   return (
-    <div className="sticky top-0 z-10 -mx-5 overflow-x-auto bg-paper px-5 py-2 [scrollbar-width:none] md:top-6 md:mx-0 md:self-start md:overflow-visible md:px-0 md:py-0 [&::-webkit-scrollbar]:hidden">
+    <div className="scroll-x sticky top-0 z-10 -mx-5 bg-paper px-5 pt-2 pb-3 md:top-6 md:mx-0 md:self-start md:overflow-visible md:p-0">
       <div
         role="tablist"
         aria-label="Sections"
