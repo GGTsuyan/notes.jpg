@@ -5,6 +5,12 @@
   2026-12-16 at https://render.com/docs/free). Hugging Face free Spaces also "go to sleep" after a period of
   inactivity (the duration is not stated in the docs). Anything in memory (rate-limit counters, the daily
   quota counter) resets when it restarts. Nothing you uploaded is kept.
+- **Keeping it awake.** `.github/workflows/keepalive.yml` calls `/api/health` every 10 minutes so Render's 15-minute idle
+  stop is rarely reached (one always-on free service uses 744 of Render's 750 free hours in a 31-day month). GitHub can
+  delay or skip scheduled runs and pauses them after 60 days without repo activity (push or run it by hand to restart).
+  For something steadier, add a free monitor (UptimeRobot, cron-job.org) on the same URL. Whether pings fully prevent the
+  sleep is unverified. If the server is still asleep, the app says so ("Waking up the free server…"), asks `/api/health`
+  until it answers, and retries uploads and exports for about 90 seconds before showing an error.
 - **Daily quota.** Reading notes uses the Gemini free tier, so there are daily/per-minute limits (ours and
   Google's). You get a clear message; try again later. The Gemini API sometimes answers "busy" (503); the server
   retries twice and then asks you to try again in a minute.

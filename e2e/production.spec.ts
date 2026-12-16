@@ -363,6 +363,29 @@ test.describe('error states', () => {
     await context.setOffline(false);
   });
 
+  test('a sleeping server: says it is waking, retries, then reads the notes', async ({ page }) => {
+    await page.goto('/');
+    await page.getByLabel('Upload notes').setInputFiles(PNG_FIXTURE);
+    await expect(page).toHaveURL(/\/preview$/);
+    let calls = 0;
+    await page.route('**/api/process', (route) => {
+      calls += 1;
+      // The host answers with its own HTML page while the app starts, then the real answer.
+      if (calls <= 2) {
+        return route.fulfill({
+          status: 503,
+          contentType: 'text/html',
+          body: '<html>waking</html>',
+        });
+      }
+      return route.fulfill({ status: 200, json: { data: draft() } });
+    });
+    await page.getByRole('button', { name: 'Process notes' }).click();
+    await expect(page.getByTestId('waking-note')).toBeVisible();
+    await expect(page).toHaveURL(/\/review$/, { timeout: 30_000 });
+    expect(calls).toBe(3);
+  });
+
   test('export: 413, 429, 503 timeout, 500 and offline', async ({ page, context }) => {
     await seed(page);
     await page.goto('/export');

@@ -8,6 +8,7 @@ import {
   type ImportSource,
   type StudyData,
 } from '@notes-jpg/shared';
+import { fetchWithWake } from './wake';
 
 /** Client-side error kinds in addition to the server's `ApiErrorCode`s. */
 export type ClientErrorCode = 'NETWORK_ERROR' | 'INVALID_RESPONSE' | 'ABORTED' | 'UNKNOWN';
@@ -35,7 +36,7 @@ export function networkError(couldNot: string): ApiError {
     'NETWORK_ERROR',
     offline
       ? `You’re offline, so we couldn’t ${couldNot}. Reconnect, then try again — your notes are kept.`
-      : `Couldn’t reach the server to ${couldNot}. Check your connection and try again.`,
+      : `Couldn’t reach the server to ${couldNot}. It may still be starting up — check your connection and try again.`,
     0,
     true,
   );
@@ -203,7 +204,7 @@ export async function processNotes(
   onPhase?.('uploading');
   let res: Response;
   try {
-    res = await fetchImpl('/api/process', {
+    res = await fetchWithWake(fetchImpl, '/api/process', {
       method: 'POST',
       body,
       signal,
@@ -282,7 +283,7 @@ export async function exportStudyFile(
     };
   }
   try {
-    res = await fetchImpl(`/api/export/${format}`, init);
+    res = await fetchWithWake(fetchImpl, `/api/export/${format}`, init);
   } catch (err) {
     if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
       throw new ApiError('ABORTED', 'The export was cancelled.', 0, true);
@@ -375,7 +376,7 @@ export async function importStudyFile(
   body.append('file', file, file.name);
   let res: Response;
   try {
-    res = await fetchImpl('/api/import', {
+    res = await fetchWithWake(fetchImpl, '/api/import', {
       method: 'POST',
       body,
       signal,

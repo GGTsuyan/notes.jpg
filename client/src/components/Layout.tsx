@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
+import { startWarmup, useServerWaking, wakeConfig } from '../lib/wake';
 import { useSession } from '../state/context';
 import { BrandMark } from './BrandMark';
 import { Steps } from './Steps';
@@ -8,6 +10,9 @@ const STEP_PATHS = new Set(['/preview', '/review', '/export']);
 export function Layout() {
   const { pathname } = useLocation();
   const { state } = useSession();
+  const waking = useServerWaking();
+  // Wake a sleeping free server as soon as anyone opens the app.
+  useEffect(() => (wakeConfig.warmup ? startWarmup() : undefined), []);
   const showSteps = STEP_PATHS.has(pathname);
   const reachable = {
     '/': true,
@@ -23,6 +28,15 @@ export function Layout() {
         </Link>
         {showSteps ? <Steps pathname={pathname} reachable={reachable} /> : null}
       </header>
+      {waking ? (
+        <p
+          role="status"
+          data-testid="waking-note"
+          className="mx-auto w-full max-w-page px-5 text-small text-ink-subtle sm:px-8"
+        >
+          Waking up the free server — this takes about a minute. You can keep going.
+        </p>
+      ) : null}
       <main className="mx-auto flex w-full max-w-page flex-1 flex-col px-5 sm:px-8">
         <Outlet />
       </main>

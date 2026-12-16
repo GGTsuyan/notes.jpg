@@ -1,5 +1,6 @@
 import { CircleAlert } from 'lucide-react';
 import type { ProcessingError, ProcessingStatus } from '../state/reducer';
+import { useServerWaking } from '../lib/wake';
 import { ICON_STROKE, primaryButton, secondaryButton } from './ui';
 
 interface ProcessingPanelProps {
@@ -20,6 +21,7 @@ export function ProcessingPanel({
   onRetry,
   onDismiss,
 }: ProcessingPanelProps) {
+  const waking = useServerWaking();
   if (status === 'error') {
     return (
       <div
@@ -64,7 +66,11 @@ export function ProcessingPanel({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-ui font-medium text-ink">{label}</p>
-          <p className="mt-0.5 text-small text-ink-subtle">This can take up to a minute.</p>
+          <p className="mt-0.5 text-small text-ink-subtle">
+            {waking
+              ? 'Waking up the server — it sleeps when idle. Your pages are kept; this takes about a minute.'
+              : 'This can take up to a minute.'}
+          </p>
         </div>
         {status === 'uploading' ? (
           <button type="button" className={secondaryButton} onClick={onCancel}>
