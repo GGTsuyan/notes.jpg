@@ -90,12 +90,19 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
+/** Item cards start closed; open every one on the current tab. */
+async function openCards(page: Page) {
+  const buttons = page.getByRole('button', { name: /^Edit / });
+  while ((await buttons.count()) > 0) await buttons.first().click();
+}
+
 test.describe('review editing', () => {
   test('edits a flashcard and a quiz answer, and the edits survive a reload', async ({
     page,
   }, info) => {
     await seed(page);
     await page.goto('/review');
+    await openCards(page);
     await expect(page.getByLabel('Document title')).toHaveValue('Biology Notes');
     await expect(page.getByLabel('Topic 1 title')).toHaveValue('Cell structure');
     await expectNoHorizontalOverflow(page);
@@ -103,6 +110,7 @@ test.describe('review editing', () => {
 
     // Flashcard: edit the front of card 1.
     await page.getByRole('tab', { name: /Flashcards/ }).click();
+    await openCards(page);
     const card1 = page.getByRole('listitem', { name: 'Flashcard 1' });
     await card1.getByLabel('Front').fill('What is the powerhouse of the cell?');
 
@@ -131,6 +139,7 @@ test.describe('review editing', () => {
 
     // Quiz: make "Ribosome" (choice 3) the correct answer.
     await page.getByRole('tab', { name: /Quiz/ }).click();
+    await openCards(page);
     await page.getByRole('radio', { name: 'Choice 3 is correct' }).check();
     await expect(page.getByRole('radio', { name: 'Choice 3 is correct' })).toBeChecked();
     await expectNoHorizontalOverflow(page);
@@ -149,11 +158,13 @@ test.describe('review editing', () => {
     await page.reload();
     await expect(page.getByLabel('Document title')).toHaveValue('Biology Notes');
     await page.getByRole('tab', { name: /Flashcards/ }).click();
+    await openCards(page);
     await expect(
       page.getByRole('listitem', { name: 'Flashcard 1' }).getByLabel('Front'),
     ).toHaveValue('What is the powerhouse of the cell?');
     await expect(page.getByRole('listitem', { name: 'Flashcard 3' })).toHaveCount(0);
     await page.getByRole('tab', { name: /Quiz/ }).click();
+    await openCards(page);
     await expect(page.getByRole('radio', { name: 'Choice 3 is correct' })).toBeChecked();
     await expect(page.getByRole('radio', { name: 'Choice 2 is correct' })).not.toBeChecked();
 
@@ -172,6 +183,7 @@ test.describe('review editing', () => {
     await seed(page);
     await page.goto('/review');
     await page.getByRole('tab', { name: /Quiz/ }).click();
+    await openCards(page);
     await page.getByLabel('Question 1 choice 2').fill('');
     await page.getByRole('link', { name: 'Continue to export' }).click();
     await expect(page.getByText('Some fields are empty')).toBeVisible();

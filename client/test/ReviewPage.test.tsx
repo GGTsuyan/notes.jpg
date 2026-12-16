@@ -10,13 +10,20 @@ const renderReview = (path = '/review', studyData: StudyData = sampleStudyData) 
   renderApp(path, { initialState: { studyData }, draftDebounceMs: 0 });
 const savedDraft = () => JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as StudyData | null;
 
+/** Item cards start closed; open them all to reach their fields. */
+async function openCards(user: ReturnType<typeof userEvent.setup>) {
+  for (const b of screen.queryAllByRole('button', { name: /^Edit / })) await user.click(b);
+}
+
 describe('ReviewPage', () => {
   it('uses a fixture that is valid StudyData', () => {
     expect(parseStudyData(sampleStudyData).success).toBe(true);
   });
 
-  it('renders title, subject, meta, warnings and the summary editor', () => {
+  it('renders title, subject, meta, warnings and the summary editor', async () => {
+    const user = userEvent.setup();
     renderReview();
+    await openCards(user);
     expect(screen.getByLabelText('Document title')).toHaveValue('Biology Notes: Cells');
     expect(screen.getByLabelText('Subject')).toHaveValue('Biology');
     expect(screen.getByText('· 2 pages · en')).toBeInTheDocument();
@@ -35,15 +42,21 @@ describe('ReviewPage', () => {
     renderReview();
 
     await user.click(screen.getByRole('tab', { name: /Definitions/ }));
+    await openCards(user);
     expect(screen.getByLabelText('Term', { selector: '#edit-definition-d1-term' })).toHaveValue(
       'Organelle',
     );
+    screen.getByRole('tab', { name: /Definitions/ }).focus(); // opening cards moved focus
 
     await user.keyboard('{ArrowRight}');
     expect(screen.getByRole('tab', { name: /Flashcards/ })).toHaveFocus();
+    await openCards(user);
+    screen.getByRole('tab', { name: /Flashcards/ }).focus();
     expect(screen.getAllByLabelText('Front')[0]).toHaveValue('What is the powerhouse of the cell?');
 
     await user.keyboard('{ArrowRight}');
+    await openCards(user);
+    screen.getByRole('tab', { name: /Quiz/ }).focus();
     expect(screen.getByLabelText('Question')).toHaveValue('Which organelle produces ATP?');
     expect(screen.getByRole('radio', { name: 'Choice 2 is correct' })).toBeChecked();
 
@@ -137,6 +150,7 @@ describe('ReviewPage', () => {
     const user = userEvent.setup();
     const first = renderReview();
     await user.click(screen.getByRole('tab', { name: /Flashcards/ }));
+    await openCards(user);
     const card = within(screen.getByRole('listitem', { name: 'Flashcard 2' }));
     await user.clear(card.getByLabelText('Back'));
     await user.type(card.getByLabelText('Back'), 'Inside the nucleus');
@@ -147,6 +161,7 @@ describe('ReviewPage', () => {
     // A fresh provider without injected state loads the saved draft.
     renderApp('/review', { draftDebounceMs: 0 });
     await user.click(screen.getByRole('tab', { name: /Flashcards/ }));
+    await openCards(user);
     const reloaded = within(screen.getByRole('listitem', { name: 'Flashcard 2' }));
     expect(reloaded.getByLabelText('Back')).toHaveValue('Inside the nucleus');
     expect(reloaded.getByLabelText('Front')).toHaveValue('');

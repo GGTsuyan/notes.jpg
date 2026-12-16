@@ -1,6 +1,7 @@
 import { LIMITS, type Flashcard, type Topic } from '@notes-jpg/shared';
 import { fieldId } from '../../lib/issues';
 import { useEditor } from './editorContext';
+import { cardGrid, ItemCard } from './ItemCard';
 import { AddButton, EmptyNote, ItemNumber, RowActions, TextField, TopicSelect } from './fields';
 
 export function FlashcardsEditor({
@@ -22,9 +23,17 @@ export function FlashcardsEditor({
   return (
     <div>
       {flashcards.length === 0 ? <EmptyNote>No flashcards yet.</EmptyNote> : null}
-      <ol className="divide-y divide-line">
+      <ol className={cardGrid}>
         {flashcards.map((card, i) => (
-          <li key={card.id} aria-label={`Flashcard ${i + 1}`} className="py-3.5 first:pt-1">
+          <ItemCard
+            key={card.id}
+            itemId={card.id}
+            label={`Flashcard ${i + 1}`}
+            number={i + 1}
+            title={card.front}
+            preview={card.back}
+            flagged={card.front.trim() === '' || card.back.trim() === ''}
+          >
             <div className="flex items-center gap-2">
               <ItemNumber n={i + 1} />
               <TopicSelect
@@ -72,7 +81,7 @@ export function FlashcardsEditor({
                 inputClassName="text-[15px] leading-relaxed text-ink-muted"
               />
             </div>
-          </li>
+          </ItemCard>
         ))}
       </ol>
       <AddButton

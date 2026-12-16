@@ -69,16 +69,18 @@ export function ReviewPage() {
     }
   }, [focusTick, data, section]);
 
+  const [focusTarget, setFocusTarget] = useState<string | null>(requestedFocus);
   const focusField = useCallback((id: string) => {
     focusRef.current = id;
+    setFocusTarget(id);
     setFocusTick((t) => t + 1);
   }, []);
 
   const announce = useCallback((message: string) => setAnnouncement(message), []);
 
   const editor = useMemo<EditorApi>(
-    () => ({ edit: editStudy, newId, announce, focusField, revealIssues }),
-    [editStudy, newId, announce, focusField, revealIssues],
+    () => ({ edit: editStudy, newId, announce, focusField, revealIssues, focusTarget }),
+    [editStudy, newId, announce, focusField, revealIssues, focusTarget],
   );
 
   const issues = useMemo(() => (data ? findIssues(data) : []), [data]);

@@ -10,6 +10,8 @@ export interface EditorApi {
   focusField: (fieldId: string) => void;
   /** Show "can't be empty" on every empty required field, touched or not. */
   revealIssues: boolean;
+  /** The field id most recently asked to be focused (cards use it to open themselves). */
+  focusTarget: string | null;
 }
 
 const noop = () => {};
@@ -20,6 +22,7 @@ export const EditorContext = createContext<EditorApi>({
   announce: noop,
   focusField: noop,
   revealIssues: false,
+  focusTarget: null,
 });
 
 export function useEditor(): EditorApi {

@@ -1,6 +1,7 @@
 import { LIMITS, type QuizQuestion, type Topic } from '@notes-jpg/shared';
 import { fieldId } from '../../lib/issues';
 import { useEditor } from './editorContext';
+import { cardGrid, ItemCard } from './ItemCard';
 import { AddButton, EmptyNote, ItemNumber, RowActions, TextField, TopicSelect } from './fields';
 
 export function QuizEditor({ quiz, topics }: { quiz: QuizQuestion[]; topics: Topic[] }) {
@@ -16,9 +17,18 @@ export function QuizEditor({ quiz, topics }: { quiz: QuizQuestion[]; topics: Top
   return (
     <div>
       {quiz.length === 0 ? <EmptyNote>No quiz questions yet.</EmptyNote> : null}
-      <ol className="divide-y divide-line">
+      <ol className={cardGrid}>
         {quiz.map((q, i) => (
-          <li key={q.id} aria-label={`Question ${i + 1}`} className="py-4 first:pt-1">
+          <ItemCard
+            key={q.id}
+            itemId={q.id}
+            label={`Question ${i + 1}`}
+            number={i + 1}
+            title={q.question}
+            preview={q.choices[q.answerIndex] ? `Answer: ${q.choices[q.answerIndex]}` : undefined}
+            meta={`${q.choices.length} choices`}
+            flagged={q.question.trim() === '' || q.choices.some((c) => c.trim() === '')}
+          >
             <div className="flex items-center gap-2">
               <ItemNumber n={i + 1} />
               <TopicSelect
@@ -64,7 +74,7 @@ export function QuizEditor({ quiz, topics }: { quiz: QuizQuestion[]; topics: Top
               inputClassName="text-[14px] leading-relaxed text-ink-muted"
               className="mt-4"
             />
-          </li>
+          </ItemCard>
         ))}
       </ol>
       <AddButton

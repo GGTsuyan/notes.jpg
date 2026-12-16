@@ -131,6 +131,7 @@ test.describe('smoke: upload → preview → processing error', () => {
     });
     await page.goto('/review');
     await expect(page.getByLabel('Document title')).toHaveValue('Biology Notes');
+    await page.getByRole('button', { name: /^Edit Topic 1/ }).click();
     await expect(page.getByLabel('Topic 1 title')).toHaveValue('Cell structure');
     await page.screenshot({ path: shot('review', info.project.name), fullPage: true });
 

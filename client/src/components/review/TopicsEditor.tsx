@@ -1,6 +1,7 @@
 import { LIMITS, type Topic } from '@notes-jpg/shared';
 import { fieldId } from '../../lib/issues';
 import { useEditor } from './editorContext';
+import { cardGrid, ItemCard } from './ItemCard';
 import { AddButton, EmptyNote, RowActions, TextField } from './fields';
 
 export function TopicsEditor({ topics }: { topics: Topic[] }) {
@@ -16,9 +17,18 @@ export function TopicsEditor({ topics }: { topics: Topic[] }) {
   return (
     <div>
       {topics.length === 0 ? <EmptyNote>No topics yet.</EmptyNote> : null}
-      <ol className="divide-y divide-line">
+      <ol className={cardGrid}>
         {topics.map((topic, i) => (
-          <li key={topic.id} aria-label={`Topic ${i + 1}`} className="py-4 first:pt-1">
+          <ItemCard
+            key={topic.id}
+            itemId={topic.id}
+            label={`Topic ${i + 1}`}
+            number={i + 1}
+            title={topic.title}
+            preview={topic.summary}
+            meta={`${topic.keyPoints.length} key ${topic.keyPoints.length === 1 ? 'point' : 'points'}`}
+            flagged={topic.title.trim() === '' || topic.keyPoints.some((p) => p.trim() === '')}
+          >
             <div className="flex items-start gap-2">
               <TextField
                 id={fieldId.topicTitle(topic.id)}
@@ -58,7 +68,7 @@ export function TopicsEditor({ topics }: { topics: Topic[] }) {
               className="mt-2"
             />
             <KeyPoints topic={topic} />
-          </li>
+          </ItemCard>
         ))}
       </ol>
       <AddButton

@@ -1,6 +1,7 @@
 import { LIMITS, type Definition, type Topic } from '@notes-jpg/shared';
 import { fieldId } from '../../lib/issues';
 import { useEditor } from './editorContext';
+import { cardGrid, ItemCard } from './ItemCard';
 import { AddButton, EmptyNote, ItemNumber, RowActions, TextField, TopicSelect } from './fields';
 
 export function DefinitionsEditor({
@@ -22,9 +23,17 @@ export function DefinitionsEditor({
   return (
     <div>
       {definitions.length === 0 ? <EmptyNote>No definitions yet.</EmptyNote> : null}
-      <ol className="divide-y divide-line">
+      <ol className={cardGrid}>
         {definitions.map((d, i) => (
-          <li key={d.id} aria-label={`Definition ${i + 1}`} className="py-3.5 first:pt-1">
+          <ItemCard
+            key={d.id}
+            itemId={d.id}
+            label={`Definition ${i + 1}`}
+            number={i + 1}
+            title={d.term}
+            preview={d.definition}
+            flagged={d.term.trim() === '' || d.definition.trim() === ''}
+          >
             <div className="flex items-center gap-2">
               <ItemNumber n={i + 1} />
               <TopicSelect
@@ -69,7 +78,7 @@ export function DefinitionsEditor({
                 onChange={(definition) => edit({ type: 'updateDefinition', id: d.id, definition })}
               />
             </div>
-          </li>
+          </ItemCard>
         ))}
       </ol>
       <AddButton

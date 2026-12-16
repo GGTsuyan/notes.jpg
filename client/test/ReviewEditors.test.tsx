@@ -8,10 +8,16 @@ import { renderApp } from './helpers';
 const DRAFT_KEY = 'notesjpg:draft:v1';
 const savedDraft = () => JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as StudyData;
 
+/** Item cards start closed; the editing tests need their fields. */
+async function openAllCards(user: ReturnType<typeof userEvent.setup>) {
+  for (const button of screen.queryAllByRole('button', { name: /^Edit / })) await user.click(button);
+}
+
 async function openSection(name: RegExp, studyData: StudyData = sampleStudyData) {
   const user = userEvent.setup();
   renderApp('/review', { initialState: { studyData }, draftDebounceMs: 0 });
   await user.click(screen.getByRole('tab', { name }));
+  await openAllCards(user);
   return user;
 }
 
@@ -57,6 +63,7 @@ describe('TopicsEditor', () => {
     expect(screen.getByLabelText('Topic 1 title')).toHaveValue('Transport');
     expect(screen.queryByDisplayValue('Cell structure')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await openAllCards(user); // a restored card comes back closed
     expect(screen.getByLabelText('Topic 1 title')).toHaveValue('Cell structure');
     await expectSaved((d) =>
       expect(d.topics.map((t) => t.title)).toEqual(['Cell structure', 'Transport', 'Energy']),
@@ -134,6 +141,7 @@ describe('DefinitionsEditor', () => {
     const user = await openSection(/Summary/);
     await user.click(screen.getByRole('button', { name: 'Remove topic 2' }));
     await user.click(screen.getByRole('tab', { name: /Definitions/ }));
+    await openAllCards(user);
     expect(item('Definition 2').getByLabelText('Topic')).toHaveValue('');
     expect(item('Definition 1').getByLabelText('Topic')).toHaveValue('t1');
   });

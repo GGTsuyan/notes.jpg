@@ -193,6 +193,7 @@ test('core workflow on the production build: upload → process → edit → not
   // 3. Review & edit (title + a flashcard).
   await page.getByLabel('Document title').fill('Biology Notes');
   await page.getByRole('tab', { name: /Flashcards/ }).click();
+  await page.getByRole('button', { name: /^Edit Flashcard 1/ }).click();
   await page
     .getByRole('listitem', { name: 'Flashcard 1' })
     .getByLabel('Front')
