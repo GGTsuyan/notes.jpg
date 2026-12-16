@@ -24,3 +24,13 @@ export function originalImageNames(title: string, images: readonly UploadItem[])
     return images.length === 1 ? `${slug}.${ext}` : `${slug}-page-${index + 1}.${ext}`;
   });
 }
+
+/** iPhone, iPad or iPod (iPadOS reports itself as a Mac with a touch screen). */
+export function isIosDevice(
+  nav: Pick<Navigator, 'userAgent' | 'maxTouchPoints'> = navigator,
+): boolean {
+  return (
+    /iPhone|iPad|iPod/.test(nav.userAgent) ||
+    (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1)
+  );
+}

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router';
 import { primaryButton, textLink } from '../components/ui';
 import { ApiError, exportStudyFile, type ExportFormat } from '../lib/api';
-import { downloadBlob, originalImageNames } from '../lib/download';
+import { downloadBlob, isIosDevice, originalImageNames } from '../lib/download';
 import { exportBaseName } from '../lib/exportFiles';
 import { prepareExportData } from '../lib/issues';
 import { useSession } from '../state/context';
@@ -367,6 +367,13 @@ function RenameHelp({ filename }: { filename: string }) {
           </div>
         ))}
       </dl>
+      {isIosDevice() ? (
+        <p data-testid="ios-note" className="mt-3 text-[13px] text-ink">
+          On iPhone and iPad, Files and Quick Look judge a file by what is inside it, so a renamed
+          notes.jpg may still open as a picture. For the study site or the PDF, download
+          “Interactive study site” or “Printable reviewer” instead.
+        </p>
+      ) : null}
       <p className="mt-3 text-[13px] text-ink-subtle">
         On Windows, turn on “File name extensions” in File Explorer’s View menu to change the
         ending. On a Mac, use Get Info › Name &amp; Extension. Nothing is converted — the same file
