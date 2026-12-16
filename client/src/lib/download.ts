@@ -34,3 +34,16 @@ export function isIosDevice(
     (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1)
   );
 }
+
+export type Platform = 'ios' | 'android' | 'windows' | 'mac' | 'other';
+
+/** The device's system, to show the right steps for changing a file's ending. */
+export function detectPlatform(
+  nav: Pick<Navigator, 'userAgent' | 'maxTouchPoints'> = navigator,
+): Platform {
+  if (isIosDevice(nav)) return 'ios';
+  if (/Android/.test(nav.userAgent)) return 'android';
+  if (/Windows/.test(nav.userAgent)) return 'windows';
+  if (/Macintosh|Mac OS X/.test(nav.userAgent)) return 'mac';
+  return 'other';
+}

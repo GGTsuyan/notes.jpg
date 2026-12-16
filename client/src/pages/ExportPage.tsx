@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router';
 import { primaryButton, textLink } from '../components/ui';
 import { ApiError, exportStudyFile, type ExportFormat } from '../lib/api';
-import { downloadBlob, isIosDevice, originalImageNames } from '../lib/download';
+import { detectPlatform, downloadBlob, originalImageNames, type Platform } from '../lib/download';
+import { RENAME_STEPS, renameHint } from '../lib/renameHelp';
 import { exportBaseName } from '../lib/exportFiles';
 import { prepareExportData } from '../lib/issues';
 import { useSession } from '../state/context';
@@ -17,6 +18,8 @@ interface FormatOption {
   description: string;
   /** Extra line under the description (e.g. what a package will leave out). */
   note?: string;
+  /** Short tip shown under the description while the option is available. */
+  hint?: string;
   recommended?: boolean;
   /** Reason the format can't be generated right now, or null when available. */
   unavailable: string | null;
@@ -67,6 +70,7 @@ export function ExportPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const [platform] = useState(() => detectPlatform());
   // Don't leave a request running (or a download starting) after leaving the page.
   useEffect(() => () => abortRef.current?.abort(), []);
 
@@ -100,6 +104,7 @@ export function ExportPage() {
     ext: 'jpg',
     description: 'One file. Rename it to .html to study, .pdf to print, .zip for everything.',
     note: missingOriginalsNote,
+    hint: renameHint(platform),
     recommended: true,
     unavailable: studyUnavailable,
   };
@@ -243,6 +248,11 @@ export function ExportPage() {
             className={`mt-0 block text-[13px] leading-snug ${disabled ? 'text-ink-subtle' : 'text-ink-muted'}`}
           >
             {option.description}
+            {!disabled && option.hint ? (
+              <span data-testid="rename-hint" className="mt-0.5 block text-[13px] text-ink-subtle">
+                {option.hint}
+              </span>
+            ) : null}
             {!disabled && option.note ? (
               <span className="mt-0.5 block text-[13px] text-ink-subtle">{option.note}</span>
             ) : null}
@@ -271,7 +281,7 @@ export function ExportPage() {
       <p aria-live="polite" className="mt-3 text-[13px] text-ink-muted empty:hidden">
         {message}
       </p>
-      {renameHelp ? <RenameHelp filename={renameHelp} /> : null}
+      {renameHelp ? <RenameHelp filename={renameHelp} platform={platform} /> : null}
       {error ? (
         <p role="alert" className="mt-1 text-[13px] text-[#9a3412]">
           {error}
@@ -346,13 +356,17 @@ export function ExportPage() {
 }
 
 /** Quiet "how to use it" shown after notes.jpg is downloaded. */
-function RenameHelp({ filename }: { filename: string }) {
+function RenameHelp({ filename, platform }: { filename: string; platform: Platform }) {
   const base = filename.replace(/\.jpg$/, '');
   const rows: [string, string][] = [
     ['.html', 'the study guide — summary, flashcards, quiz and mind map. Works offline.'],
     ['.pdf', 'the printable reviewer.'],
     ['.zip', 'everything in one package: each format, the study data and any photos.'],
   ];
+  const mine = platform === 'other' ? null : RENAME_STEPS[platform];
+  const rest = (Object.keys(RENAME_STEPS) as (keyof typeof RENAME_STEPS)[]).filter(
+    (p) => p !== platform,
+  );
   return (
     <div data-testid="rename-help" className="mt-3 border-l-2 border-line pl-3 text-[13px]">
       <p className="text-ink">It opens as a picture. Rename it to use it another way:</p>
@@ -367,17 +381,28 @@ function RenameHelp({ filename }: { filename: string }) {
           </div>
         ))}
       </dl>
-      {isIosDevice() ? (
-        <p data-testid="ios-note" className="mt-3 text-[13px] text-ink">
-          On iPhone and iPad, Files and Quick Look judge a file by what is inside it, so a renamed
-          notes.jpg may still open as a picture. For the study site or the PDF, download
-          “Interactive study site” or “Printable reviewer” instead.
+      {mine ? (
+        <p data-testid="rename-steps" data-platform={platform} className="mt-3 text-ink">
+          <span className="font-medium">{mine.label}: </span>
+          {mine.steps(base)}
         </p>
       ) : null}
-      <p className="mt-3 text-[13px] text-ink-subtle">
-        On Windows, turn on “File name extensions” in File Explorer’s View menu to change the
-        ending. On a Mac, use Get Info › Name &amp; Extension. Nothing is converted — the same file
-        opens in every format.
+      <details className="mt-2 text-ink-muted" open={!mine}>
+        <summary className="cursor-pointer text-ink-subtle">
+          {mine ? 'On other devices' : 'How to change the ending'}
+        </summary>
+        <ul className="mt-1 space-y-1">
+          {rest.map((p) => (
+            <li key={p}>
+              <span className="font-medium text-ink">{RENAME_STEPS[p].label}: </span>
+              {RENAME_STEPS[p].steps(base)}
+            </li>
+          ))}
+        </ul>
+      </details>
+      <p className="mt-2 text-ink-subtle">
+        Nothing is converted — the same file opens in every format. Can’t rename it? Download the
+        .html, .pdf or .zip on its own below.
       </p>
     </div>
   );

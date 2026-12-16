@@ -164,7 +164,39 @@ describe('ExportPage HTML export', () => {
       expect(help).toHaveTextContent(`biology-notes-cells.${ext}`);
     }
     expect(help).toHaveTextContent(/File name extensions/);
-    expect(help).toHaveTextContent(/File Explorer’s View menu/);
+    expect(help).toHaveTextContent(/View › Show › File name extensions/);
+    expect(help).toHaveTextContent(/Show All Extensions/);
+    expect(help).toHaveTextContent(/Download the\s+\.html, \.pdf or \.zip on its own/);
+  });
+
+  it.each([
+    ['windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 0, /Windows hides file endings/],
+    ['ios', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5, /Show All Extensions/],
+    ['mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 0, /Name & Extension/],
+    ['android', 'Mozilla/5.0 (Linux; Android 14; Pixel 8)', 5, /may not let you change/],
+  ])('shows the %s rename steps first', async (platform, userAgent, touch, text) => {
+    vi.stubGlobal(
+      'navigator',
+      Object.create(navigator, {
+        userAgent: { value: userAgent },
+        maxTouchPoints: { value: touch },
+      }) as Navigator,
+    );
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(new Uint8Array([0xff, 0xd8]), { status: 200 })),
+    );
+    const user = userEvent.setup();
+    renderApp('/export', { initialState: { studyData: sampleStudyData } });
+    expect(screen.getByTestId('rename-hint')).toHaveTextContent(
+      platform === 'android' ? /single formats/ : /Turn on file name extensions first/,
+    );
+    await user.click(screen.getByRole('button', { name: 'Generate' }));
+    const steps = await screen.findByTestId('rename-steps');
+    expect(steps).toHaveAttribute('data-platform', platform);
+    expect(steps).toHaveTextContent(text);
+    expect(screen.queryByTestId('ios-note')).not.toBeInTheDocument();
   });
 
   it('sends the uploaded files as originals inside notes.jpg (multipart)', async () => {
