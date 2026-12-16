@@ -17,10 +17,10 @@ export function BrandMark() {
           strokeLinecap="round"
         />
       </svg>
-      <span className="text-heading font-semibold tracking-tight">
-        notes
-        <span className="-ml-1 font-mono text-ui font-medium tracking-tighter text-ink-subtle">
-          .jpg
+      <span className="inline-flex items-baseline text-heading leading-none">
+        <span className="font-semibold tracking-[-0.025em]">notes</span>
+        <span className="font-mono text-[0.9em] font-medium tracking-[-0.04em] text-ink-subtle">
+          <span className="-mx-[0.1em]">.</span>jpg
         </span>
       </span>
     </span>
