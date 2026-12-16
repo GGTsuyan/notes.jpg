@@ -10,6 +10,10 @@ services:
         sync: false
       - key: GEMINI_MODEL
         value: gemini-3.5-flash-lite
+      - key: GEMINI_FALLBACK_MODELS
+        value: gemini-3.6-flash,gemini-3.1-flash-lite
+      - key: LOCAL_FALLBACK
+        value: "true"
       - key: TRUST_PROXY
         value: "1"
       - key: MAX_UPLOAD_MB

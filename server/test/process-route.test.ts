@@ -3,6 +3,7 @@ import sharp from 'sharp';
 import request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp, type AppDeps } from '../src/app.js';
+import { FallbackProvider } from '../src/ai/fallback.js';
 import { AiProviderError } from '../src/ai/provider.js';
 import {
   corruptPdf,
@@ -229,5 +230,70 @@ describe('POST /api/process', () => {
     expect(second.status).toBe(429);
     expect(second.body.error.code).toBe('QUOTA_EXCEEDED');
     expect(provider.calls).toHaveLength(1);
+  });
+
+  describe('no-AI fallback', () => {
+    const localAnswer = (input: { pages: unknown[] }) => ({
+      ...aiAnswer(input.pages.length),
+      warnings: [{ code: 'other', message: 'Made without AI', pageNumber: null }],
+    });
+
+    it('Gemini and its backups fail → the local reader answers (200, same StudyData shape)', async () => {
+      const gemini = new FakeProvider(() => {
+        throw new AiProviderError('quota', 'all models out');
+      });
+      const local = new FakeProvider((input) => localAnswer(input));
+      const chained = createApp({
+        config: testConfig(),
+        logger: silentLogger,
+        now: () => NOW,
+        aiProvider: new FallbackProvider(
+          [
+            { provider: gemini, remote: true },
+            { provider: local, remote: false },
+          ],
+          { warn: () => {} },
+        ),
+      });
+      const res = await request(chained).post('/api/process').attach('files', png, 'notes.png');
+      expect(res.status).toBe(200);
+      expect(StudyDataSchema.safeParse(res.body.data).success).toBe(true);
+      expect(res.body.data.warnings.map((w: { message: string }) => w.message)).toContain(
+        'Made without AI',
+      );
+      expect(gemini.calls).toHaveLength(1);
+      expect(local.calls).toHaveLength(1);
+    });
+
+    it('daily AI quota used up → local only, Gemini is not called', async () => {
+      const gemini = okProvider();
+      const local = new FakeProvider((input) => localAnswer(input));
+      const app = createApp({
+        config: testConfig({ DAILY_QUOTA: '1' }),
+        logger: silentLogger,
+        now: () => NOW,
+        aiProvider: gemini,
+        localProvider: local,
+      });
+      const first = await request(app).post('/api/process').attach('files', png, 'a.png');
+      const second = await request(app).post('/api/process').attach('files', png, 'b.png');
+      expect(first.status).toBe(200);
+      expect(second.status).toBe(200);
+      expect(gemini.calls).toHaveLength(1);
+      expect(local.calls).toHaveLength(1);
+    });
+
+    it('without a local provider the quota still gives 429 (LOCAL_FALLBACK off)', async () => {
+      const app = createApp({
+        config: testConfig({ DAILY_QUOTA: '1', LOCAL_FALLBACK: 'false' }),
+        logger: silentLogger,
+        now: () => NOW,
+        aiProvider: okProvider(),
+      });
+      await request(app).post('/api/process').attach('files', png, 'a.png');
+      const second = await request(app).post('/api/process').attach('files', png, 'b.png');
+      expect(second.status).toBe(429);
+      expect(second.body.error.code).toBe('QUOTA_EXCEEDED');
+    });
   });
 });

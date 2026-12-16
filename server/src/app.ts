@@ -1,5 +1,7 @@
 import express, { type Express } from 'express';
+import { FallbackProvider } from './ai/fallback.js';
 import { GeminiProvider } from './ai/gemini.js';
+import { LocalReader } from './ai/local/index.js';
 import type { AiProvider } from './ai/provider.js';
 import type { Config } from './config.js';
 import { createErrorHandler, notFoundHandler, type Logger } from './middleware/errors.js';
@@ -31,6 +33,11 @@ export interface AppDeps {
    * `null` forces "not configured". Tests inject a fake provider (D5).
    */
   aiProvider?: AiProvider | null;
+  /**
+   * No-AI reader used when Gemini can't answer or the daily AI quota is used up. Omitted → the
+   * built-in OCR reader when LOCAL_FALLBACK is on and the default provider is used; `null` = none.
+   */
+  localProvider?: AiProvider | null;
   /** Clock (timestamps in StudyData, daily quota reset). */
   now?: () => Date;
   /** Daily AI quota (tests inject one to assert it is untouched by import). */
@@ -69,10 +76,23 @@ export function createExportRunner(config: Config): ExportRunner {
     : new InlineRunner();
 }
 
-/** Default provider from config: Gemini if a key is present, otherwise none (→ 503). */
-export function createDefaultProvider(config: Config): AiProvider | null {
-  const { apiKey, model, timeoutMs } = config.gemini;
-  return apiKey ? new GeminiProvider({ apiKey, model, timeoutMs }) : null;
+/**
+ * Default provider from config: the main Gemini model, then the backup models, then the local
+ * reader (if any). No key → none (→ 503).
+ */
+export function createDefaultProvider(
+  config: Config,
+  local: AiProvider | null = null,
+  logger: { warn(message: string): void } = console,
+): AiProvider | null {
+  const { apiKey, model, fallbackModels, timeoutMs } = config.gemini;
+  if (!apiKey) return null;
+  const chain = [model, ...fallbackModels].map((m) => ({
+    provider: new GeminiProvider({ apiKey, model: m, timeoutMs }) as AiProvider,
+    remote: true,
+  }));
+  if (local) chain.push({ provider: local, remote: false });
+  return chain.length === 1 ? chain[0]!.provider : new FallbackProvider(chain, logger);
 }
 
 /** Builds the Express app without listening, so tests can drive it with supertest. */
@@ -80,7 +100,16 @@ export function createApp(deps: AppDeps): Express {
   const { config } = deps;
   const logger = deps.logger ?? console;
   const now = deps.now ?? (() => new Date());
-  const provider = deps.aiProvider === undefined ? createDefaultProvider(config) : deps.aiProvider;
+  const local =
+    deps.localProvider !== undefined
+      ? deps.localProvider
+      : deps.aiProvider === undefined && config.localFallback
+        ? new LocalReader()
+        : null;
+  const provider =
+    deps.aiProvider === undefined
+      ? createDefaultProvider(config, local, { warn: (m) => logger.error(m) })
+      : deps.aiProvider;
   const app = express();
 
   app.disable('x-powered-by');
@@ -107,6 +136,7 @@ export function createApp(deps: AppDeps): Express {
     processRouter({
       config,
       provider,
+      localProvider: provider ? local : null,
       quota: deps.quota ?? new DailyQuota(config.limits.dailyQuota, now),
       logger,
       now,

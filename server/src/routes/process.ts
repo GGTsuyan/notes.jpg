@@ -19,6 +19,8 @@ export interface ProcessRouteDeps {
   config: Config;
   /** `null` when no API key is configured → 503 AI_NOT_CONFIGURED. */
   provider: AiProvider | null;
+  /** Reads notes without AI once the daily AI quota is used up (omitted = reject with 429). */
+  localProvider?: AiProvider | null;
   quota: DailyQuota;
   logger: Logger;
   now: () => Date;
@@ -116,7 +118,7 @@ export function processRouter(deps: ProcessRouteDeps): Router {
       );
       return;
     }
-    if (quota.remaining() <= 0) {
+    if (quota.remaining() <= 0 && !deps.localProvider) {
       next(quotaError());
       return;
     }
@@ -166,19 +168,24 @@ export function processRouter(deps: ProcessRouteDeps): Router {
       res.on('close', onClose);
 
       try {
-        if (!quota.tryConsume()) throw quotaError();
+        // Quota left → Gemini (and its backups, then the local reader). None left → local only.
+        let active: AiProvider = provider!;
+        if (!quota.tryConsume()) {
+          if (!deps.localProvider) throw quotaError();
+          active = deps.localProvider;
+        }
         const started = Date.now();
         let raw: unknown;
         try {
-          raw = await provider!.extract(prepared, { signal: controller.signal });
+          raw = await active.extract(prepared, { signal: controller.signal });
         } catch (err) {
           if (err instanceof AiProviderError) {
             if (err.kind !== 'aborted') {
-              logger.error(`[process] ${provider!.name} failed (${err.kind}): ${err.message}`);
+              logger.error(`[process] ${active.name} failed (${err.kind}): ${err.message}`);
             }
             throw aiFailureToHttp(err);
           }
-          logger.error(`[process] ${provider!.name} failed unexpectedly`, err);
+          logger.error(`[process] ${active.name} failed unexpectedly`, err);
           throw aiFailureToHttp(new AiProviderError('upstream', 'unexpected'));
         }
 

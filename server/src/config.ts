@@ -23,6 +23,29 @@ const EnvSchema = z.object({
       .regex(/^[A-Za-z0-9._-]+$/, 'GEMINI_MODEL must be a plain model id')
       .default('gemini-3.5-flash-lite'),
   ),
+  /** Backup models tried in order when GEMINI_MODEL fails (own free quota each). */
+  GEMINI_FALLBACK_MODELS: z.preprocess(
+    (v) => (typeof v === 'string' ? v : undefined),
+    z
+      .string()
+      .default('gemini-3.6-flash,gemini-3.1-flash-lite')
+      .transform((v) =>
+        v
+          .split(',')
+          .map((m) => m.trim())
+          .filter(Boolean),
+      )
+      .pipe(
+        z.array(
+          z
+            .string()
+            .regex(/^[A-Za-z0-9._-]+$/, 'GEMINI_FALLBACK_MODELS must be plain model ids')
+            .max(100),
+        ),
+      ),
+  ),
+  /** Read notes without AI (OCR / PDF text) when every Gemini model fails or the quota is used up. */
+  LOCAL_FALLBACK: z.preprocess(emptyToUndefined, z.enum(['true', 'false']).default('true')),
   AI_TIMEOUT_MS: intInRange(5_000, 600_000, 90_000),
   MAX_FILES: intInRange(1, 50, 10),
   MAX_FILE_MB: intInRange(1, 50, 10),
@@ -95,9 +118,13 @@ export interface Config {
     /** Server-side only. Never send to the client or log it. */
     apiKey: string | undefined;
     model: string;
+    /** Backup models, tried in order after `model` fails. */
+    fallbackModels: string[];
     /** Abort a Gemini request after this many milliseconds. */
     timeoutMs: number;
   };
+  /** Read notes without AI when Gemini can't (OCR + rules). */
+  localFallback: boolean;
   limits: {
     maxFiles: number;
     maxFileBytes: number;
@@ -150,7 +177,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     host: e.HOST,
     trustProxy: parseTrustProxy(e.TRUST_PROXY, e.NODE_ENV === 'production'),
     clientDist: e.CLIENT_DIST,
-    gemini: { apiKey: e.GEMINI_API_KEY, model: e.GEMINI_MODEL, timeoutMs: e.AI_TIMEOUT_MS },
+    gemini: {
+      apiKey: e.GEMINI_API_KEY,
+      model: e.GEMINI_MODEL,
+      fallbackModels: e.GEMINI_FALLBACK_MODELS.filter((m) => m !== e.GEMINI_MODEL),
+      timeoutMs: e.AI_TIMEOUT_MS,
+    },
+    localFallback: e.LOCAL_FALLBACK === 'true',
     limits: {
       maxFiles: e.MAX_FILES,
       maxFileBytes: e.MAX_FILE_MB * 1024 * 1024,

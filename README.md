@@ -100,6 +100,8 @@ and `.env` (repo root, then `server/`). Precedence: **real environment > `.env.l
 | `HOST` | *(all interfaces)* | Interface to bind (Docker image: `0.0.0.0`) |
 | `GEMINI_API_KEY` | *(blank)* | Google Gemini key, **server-side only**. Blank → AI disabled (`aiConfigured: false`), everything else still works. |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model id |
+| `GEMINI_FALLBACK_MODELS` | `gemini-3.6-flash,gemini-3.1-flash-lite` | Backup models tried in order when the main one fails (own free quota each); empty = none |
+| `LOCAL_FALLBACK` | `true` | When every model fails or the daily AI quota is used up, read notes without AI (OCR + PDF text); `false` = show the error instead |
 | `AI_TIMEOUT_MS` | `90000` | Abort a Gemini request after this long (5000–600000) → 502 `AI_ERROR` |
 | `MAX_FILES` | `10` | Max files per processing request (1–50) |
 | `MAX_FILE_MB` | `10` | Max size per file in MB (1–50) |

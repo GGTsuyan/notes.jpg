@@ -31,7 +31,13 @@ describe('loadConfig', () => {
     });
     expect(config.isProduction).toBe(true);
     expect(config.port).toBe(8080);
-    expect(config.gemini).toEqual({ apiKey: 'k', model: 'gemini-x', timeoutMs: 30_000 });
+    expect(config.gemini).toEqual({
+      apiKey: 'k',
+      model: 'gemini-x',
+      fallbackModels: ['gemini-3.6-flash', 'gemini-3.1-flash-lite'],
+      timeoutMs: 30_000,
+    });
+    expect(config.localFallback).toBe(true);
     expect(config.limits).toMatchObject({
       maxFiles: 5,
       maxFileBytes: 2 * 1024 * 1024,
@@ -87,5 +93,17 @@ describe('HOST', () => {
     expect(loadConfig({}).host).toBeUndefined();
     expect(loadConfig({ HOST: '0.0.0.0' }).host).toBe('0.0.0.0');
     expect(loadConfig({ HOST: ' ' }).host).toBeUndefined();
+  });
+
+  it('reads backup models and the local fallback switch', () => {
+    const c = loadConfig({
+      GEMINI_MODEL: 'm1',
+      GEMINI_FALLBACK_MODELS: ' m1, m2 ,m3 ',
+      LOCAL_FALLBACK: 'false',
+    });
+    expect(c.gemini.fallbackModels).toEqual(['m2', 'm3']); // the main model is never repeated
+    expect(c.localFallback).toBe(false);
+    expect(loadConfig({ GEMINI_FALLBACK_MODELS: '' }).gemini.fallbackModels).toEqual([]);
+    expect(() => loadConfig({ GEMINI_FALLBACK_MODELS: 'bad model!' })).toThrow(/plain model ids/);
   });
 });
