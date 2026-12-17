@@ -15,7 +15,9 @@ describe('HomePage', () => {
       'Open a notes.jpg file',
     ]);
     expect(screen.getByRole('button', { name: 'Choose files' })).toBeInTheDocument();
-    expect(screen.getByText(/JPG, PNG or PDF · up to 10 files · 10 MB each/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/JPG, PNG or PDF · up to 10 files · photos up to 40 MB, PDFs 10 MB/),
+    ).toBeInTheDocument();
     expect(screen.getByText(/don’t upload anything sensitive/)).toBeInTheDocument();
   });
 
@@ -38,12 +40,14 @@ describe('HomePage', () => {
     await user.upload(screen.getByLabelText('Upload notes'), [
       makeFile('photo.heic', 'image/heic'),
       makeFile('empty.png', 'image/png', 0),
-      makeFile('huge.jpg', 'image/jpeg', 11 * MB),
+      makeFile('huge.jpg', 'image/jpeg', 41 * MB),
+      makeFile('huge.pdf', 'application/pdf', 11 * MB),
     ]);
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('photo.heic isn’t a JPG, PNG or PDF.');
     expect(alert).toHaveTextContent('empty.png is empty.');
-    expect(alert).toHaveTextContent('huge.jpg is 11 MB. The limit is 10 MB per file.');
+    expect(alert).toHaveTextContent('huge.jpg is 41 MB. Photos can be up to 40 MB.');
+    expect(alert).toHaveTextContent('huge.pdf is 11 MB. The limit is 10 MB per PDF.');
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/);
   });
 

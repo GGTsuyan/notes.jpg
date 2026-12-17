@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router';
 import { primaryButton, textLink } from '../components/ui';
 import { ApiError, exportStudyFile, type ExportFormat } from '../lib/api';
+import { prepareUploads } from '../lib/shrink';
 import { detectPlatform, downloadBlob, originalImageNames, type Platform } from '../lib/download';
 import { RENAME_STEPS, renameHint } from '../lib/renameHelp';
 import { exportBaseName } from '../lib/exportFiles';
@@ -58,7 +59,7 @@ const NEEDS_FIXES = 'Fill in the empty fields first';
 const MAX_LISTED_ISSUES = 5;
 
 export function ExportPage() {
-  const { state } = useSession();
+  const { state, limits } = useSession();
   const data = state.studyData;
   // Uploaded files of this session + originals restored from an opened file / added pages.
   const allFiles = [...state.files, ...state.keptOriginals];
@@ -176,9 +177,12 @@ export function ExportPage() {
       setRenameHelp(null);
       setMessage(FORMAT_COPY[format].busy);
       try {
+        // Light copies of the photos go into the package; "Original images" stays full size.
+        const lightOriginals = await prepareUploads(sent, limits.maxFileBytes);
+        if (controller.signal.aborted) return;
         const blob = await exportStudyFile(format, ready.data, {
           signal: controller.signal,
-          originals: sent,
+          originals: lightOriginals,
         });
         downloadBlob(blob, filename);
         setMessage(FORMAT_COPY[format].done(filename, sent.length));

@@ -1,5 +1,21 @@
 import { detectKind, fileSignature, formatBytes, type UploadKind } from './files';
 
+/**
+ * Photos are shrunk in the browser before upload (lib/shrink.ts): a 14 MB phone photo becomes a
+ * ~1 MB JPEG, well under the server's per-file limit. So JPG/PNG files are accepted up to this
+ * size (or the server limit, if larger) instead of the server limit; PDFs are sent as they are
+ * and keep the server limit. If a big photo can't be shrunk in this browser, `prepareUploads`
+ * stops before uploading with a friendly message.
+ */
+export const MAX_IMAGE_INPUT_BYTES = 40 * 1024 * 1024;
+
+/** Largest file of this kind the client accepts. */
+export function maxInputBytes(kind: UploadKind, limits: UploadLimits): number {
+  return kind === 'image'
+    ? Math.max(limits.maxFileBytes, MAX_IMAGE_INPUT_BYTES)
+    : limits.maxFileBytes;
+}
+
 export interface UploadLimits {
   maxFiles: number;
   maxFileBytes: number;
@@ -40,9 +56,12 @@ export function validateFiles(
       errors.push(`${file.name} is empty.`);
       continue;
     }
-    if (file.size > limits.maxFileBytes) {
+    const maxBytes = maxInputBytes(kind, limits);
+    if (file.size > maxBytes) {
       errors.push(
-        `${file.name} is ${formatBytes(file.size)}. The limit is ${formatBytes(limits.maxFileBytes)} per file.`,
+        kind === 'image'
+          ? `${file.name} is ${formatBytes(file.size)}. Photos can be up to ${formatBytes(maxBytes)}.`
+          : `${file.name} is ${formatBytes(file.size)}. The limit is ${formatBytes(maxBytes)} per PDF.`,
       );
       continue;
     }

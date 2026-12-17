@@ -16,6 +16,7 @@ import {
   processNotes,
 } from '../lib/api';
 import { createId, detectKind, type UploadItem } from '../lib/files';
+import { prepareUploads, warmUploadCopies } from '../lib/shrink';
 import type { AcceptedFile, UploadLimits } from '../lib/validation';
 import type { StudyData } from '@notes-jpg/shared';
 import type { SessionState } from './reducer';
@@ -64,6 +65,10 @@ export function SessionProvider({
     };
   });
   const [limits, setLimits] = useState<UploadLimits>(FALLBACK_CONFIG.limits);
+  const limitsRef = useRef(limits);
+  useEffect(() => {
+    limitsRef.current = limits;
+  }, [limits]);
   const abortRef = useRef<AbortController | null>(null);
   const filesRef = useRef(state.files);
   useEffect(() => {
@@ -145,6 +150,8 @@ export function SessionProvider({
       url: URL.createObjectURL(file),
     }));
     dispatch({ type: 'addFiles', items });
+    // Start making the light upload copies now, so "Process notes" doesn't wait for them.
+    warmUploadCopies(items.filter((i) => i.kind === 'image').map((i) => i.file));
   }, []);
 
   const removeFile = useCallback((id: string) => {
@@ -188,14 +195,19 @@ export function SessionProvider({
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const data = await processNotes(
+      // Light copies go to the server; the full-size files stay in the session.
+      dispatch({ type: 'setStatus', status: 'uploading' });
+      const uploads = await prepareUploads(
         filesRef.current.map((f) => f.file),
-        {
-          signal: controller.signal,
-          fetchImpl,
-          onPhase: (phase) => dispatch({ type: 'setStatus', status: phase }),
-        },
+        limitsRef.current.maxFileBytes,
       );
+      if (controller.signal.aborted)
+        throw new ApiError('ABORTED', 'Processing was cancelled.', 0, true);
+      const data = await processNotes(uploads, {
+        signal: controller.signal,
+        fetchImpl,
+        onPhase: (phase) => dispatch({ type: 'setStatus', status: phase }),
+      });
       setUndoSnapshot(null);
       for (const f of keptRef.current) URL.revokeObjectURL(f.url);
       dispatch({ type: 'setStudyData', data });
@@ -229,7 +241,12 @@ export function SessionProvider({
       const controller = new AbortController();
       abortRef.current = controller;
       try {
-        const incoming = await processNotes(files, {
+        dispatch({ type: 'setStatus', status: 'uploading' });
+        const uploads = await prepareUploads(files, limitsRef.current.maxFileBytes);
+        if (controller.signal.aborted) {
+          throw new ApiError('ABORTED', 'Processing was cancelled.', 0, true);
+        }
+        const incoming = await processNotes(uploads, {
           signal: controller.signal,
           fetchImpl,
           onPhase: (phase) => dispatch({ type: 'setStatus', status: phase }),

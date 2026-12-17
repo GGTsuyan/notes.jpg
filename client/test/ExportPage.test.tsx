@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setShrinkRunnerForTests } from '../src/lib/shrink';
 import { sampleStudyData } from './fixtures/studyData';
 import { makeItem, renderApp } from './helpers';
 
@@ -218,6 +219,42 @@ describe('ExportPage HTML export', () => {
     expect(fetchMock.mock.calls[0]![0]).toBe('/api/export/jpg');
     const body = fetchMock.mock.calls[0]![1]!.body as FormData;
     expect((body.getAll('originals') as File[]).map((f) => f.name)).toEqual(['IMG_1.JPG', 'b.png']);
+  });
+
+  it('packs light copies of photos into notes.jpg; PDFs go unchanged', async () => {
+    setShrinkRunnerForTests(async () => ({
+      blob: new Blob([new Uint8Array(700)], { type: 'image/jpeg' }),
+      width: 1500,
+      height: 2000,
+    }));
+    try {
+      const user = userEvent.setup();
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      const fetchMock = vi.fn(
+        async (_input: RequestInfo | URL, _init?: RequestInit) =>
+          new Response(new Uint8Array([0xff, 0xd8]), { status: 200 }),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      const files = [
+        makeItem('IMG_2.JPG', 'image/jpeg', 12 * 1024 * 1024),
+        makeItem('c.pdf', 'application/pdf'),
+      ];
+      renderApp('/export', { initialState: { studyData: sampleStudyData, files } });
+      await user.click(screen.getByRole('button', { name: 'Generate' }));
+      await screen.findByText(/Downloaded biology-notes-cells\.jpg/);
+      const body = fetchMock.mock.calls[0]![1]!.body as FormData;
+      expect(
+        (body.getAll('originals') as File[]).map((f) => [
+          f.name,
+          f.name.endsWith('.pdf') ? 'pdf' : f.size,
+        ]),
+      ).toEqual([
+        ['IMG_2.jpg', 700],
+        ['c.pdf', 'pdf'],
+      ]);
+    } finally {
+      setShrinkRunnerForTests(null);
+    }
   });
 
   it('shows a friendly error when the server rejects the data', async () => {

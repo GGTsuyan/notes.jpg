@@ -1,6 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setShrinkRunnerForTests } from '../src/lib/shrink';
 import { sampleStudyData } from './fixtures/studyData';
 import { jsonResponse, makeItem, renderApp } from './helpers';
 
@@ -93,5 +94,33 @@ describe('Processing flow on /preview', () => {
         'Biology Notes: Cells',
       ),
     );
+  });
+});
+
+describe('Lighter uploads', () => {
+  afterEach(() => setShrinkRunnerForTests(null));
+
+  it('sends the shrunk JPEG copy to /api/process and keeps the full-size file in the session', async () => {
+    setShrinkRunnerForTests(async () => ({
+      blob: new Blob([new Uint8Array(900)], { type: 'image/jpeg' }),
+      width: 1500,
+      height: 2000,
+    }));
+    const user = userEvent.setup();
+    const fetchImpl = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) =>
+      jsonResponse(200, { data: sampleStudyData }),
+    );
+    const big = makeItem('IMG_9.png', 'image/png', 14 * 1024 * 1024);
+    const pdf = makeItem('doc.pdf', 'application/pdf');
+    renderApp('/preview', { initialState: { files: [big, pdf] }, fetchImpl });
+    await user.click(screen.getByRole('button', { name: 'Process notes' }));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/review'));
+    const sent = (fetchImpl.mock.calls[0]![1]!.body as FormData).getAll('files') as File[];
+    expect(
+      sent.map((f) => [f.name, f.type, f.type === 'application/pdf' ? 'pdf' : f.size]),
+    ).toEqual([
+      ['IMG_9.jpg', 'image/jpeg', 900],
+      ['doc.pdf', 'application/pdf', 'pdf'],
+    ]);
   });
 });

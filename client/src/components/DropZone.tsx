@@ -1,7 +1,7 @@
 import { Upload } from 'lucide-react';
 import { useId, useRef } from 'react';
 import { formatBytes } from '../lib/files';
-import { FILE_INPUT_ACCEPT, type UploadLimits } from '../lib/validation';
+import { FILE_INPUT_ACCEPT, maxInputBytes, type UploadLimits } from '../lib/validation';
 import { ICON_STROKE, primaryButton } from './ui';
 import { useFileDrop } from './useFileDrop';
 
@@ -56,7 +56,8 @@ export function DropZone({ onFiles, limits }: DropZoneProps) {
         Choose files
       </button>
       <p id={hintId} className="mt-5 text-small text-ink-subtle">
-        JPG, PNG or PDF · up to {limits.maxFiles} files · {formatBytes(limits.maxFileBytes)} each
+        JPG, PNG or PDF · up to {limits.maxFiles} files · photos up to{' '}
+        {formatBytes(maxInputBytes('image', limits))}, PDFs {formatBytes(limits.maxFileBytes)}
       </p>
       <input
         ref={inputRef}
