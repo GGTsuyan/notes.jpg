@@ -7,7 +7,7 @@ export function healthRouter(config: Config, version: string): Router {
   router.get('/health', (_req, res) => {
     const payload: HealthResponse = {
       status: 'ok',
-      aiConfigured: Boolean(config.gemini.apiKey),
+      aiConfigured: Boolean(config.gemini.apiKey) || config.cloudflare !== null,
       version,
     };
     res.set('Cache-Control', 'no-store').json(payload);

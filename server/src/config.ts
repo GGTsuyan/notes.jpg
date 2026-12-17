@@ -44,6 +44,26 @@ const EnvSchema = z.object({
         ),
       ),
   ),
+  /** Backup AI on Cloudflare Workers AI, after the Gemini models (D93). Both must be set to use it. */
+  CLOUDFLARE_ACCOUNT_ID: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .trim()
+      .regex(/^[A-Fa-f0-9]{32}$/, 'CLOUDFLARE_ACCOUNT_ID must be the 32-character account id')
+      .optional(),
+  ),
+  CLOUDFLARE_API_TOKEN: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+  CLOUDFLARE_MODEL: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .trim()
+      .regex(/^@[A-Za-z0-9._/-]+$/, 'CLOUDFLARE_MODEL must be a Workers AI model id like @cf/…')
+      .default('@cf/mistralai/mistral-small-3.1-24b-instruct'),
+  ),
+  /** Cloudflare requests per UTC day (stays inside the free 10,000-neuron allowance). */
+  CLOUDFLARE_DAILY_LIMIT: intInRange(1, 10_000, 20),
   /** Read notes without AI (OCR / PDF text) when every Gemini model fails or the quota is used up. */
   LOCAL_FALLBACK: z.preprocess(emptyToUndefined, z.enum(['true', 'false']).default('true')),
   AI_TIMEOUT_MS: intInRange(5_000, 600_000, 90_000),
@@ -123,6 +143,8 @@ export interface Config {
     /** Abort a Gemini request after this many milliseconds. */
     timeoutMs: number;
   };
+  /** Backup AI on Cloudflare Workers AI; null when not configured. Token is server-side only. */
+  cloudflare: { accountId: string; apiToken: string; model: string; dailyLimit: number } | null;
   /** Read notes without AI when Gemini can't (OCR + rules). */
   localFallback: boolean;
   limits: {
@@ -183,6 +205,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       fallbackModels: e.GEMINI_FALLBACK_MODELS.filter((m) => m !== e.GEMINI_MODEL),
       timeoutMs: e.AI_TIMEOUT_MS,
     },
+    cloudflare:
+      e.CLOUDFLARE_ACCOUNT_ID && e.CLOUDFLARE_API_TOKEN
+        ? {
+            accountId: e.CLOUDFLARE_ACCOUNT_ID,
+            apiToken: e.CLOUDFLARE_API_TOKEN,
+            model: e.CLOUDFLARE_MODEL,
+            dailyLimit: e.CLOUDFLARE_DAILY_LIMIT,
+          }
+        : null,
     localFallback: e.LOCAL_FALLBACK === 'true',
     limits: {
       maxFiles: e.MAX_FILES,

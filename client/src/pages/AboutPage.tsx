@@ -21,6 +21,11 @@ export function AboutPage() {
           that.
         </li>
         <li>
+          If Gemini can’t answer, your photos may instead be read by an open model on Cloudflare
+          Workers AI. Cloudflare says it does not use this content to train AI models. If that fails
+          too, the notes are read on our own server without AI.
+        </li>
+        <li>
           notes.jpg itself does not store your notes or files: they are processed in memory and your
           draft stays in your own browser. The hosting service may still keep ordinary server logs.
         </li>

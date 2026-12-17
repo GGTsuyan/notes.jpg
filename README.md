@@ -101,6 +101,10 @@ and `.env` (repo root, then `server/`). Precedence: **real environment > `.env.l
 | `GEMINI_API_KEY` | *(blank)* | Google Gemini key, **server-side only**. Blank → AI disabled (`aiConfigured: false`), everything else still works. |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model id |
 | `GEMINI_FALLBACK_MODELS` | `gemini-3.6-flash,gemini-3.1-flash-lite` | Backup models tried in order when the main one fails (own free quota each); empty = none |
+| `CLOUDFLARE_ACCOUNT_ID` | *(blank)* | Cloudflare account id (32 hex chars). With the token below, enables the Cloudflare Workers AI backup after the Gemini models (D93) |
+| `CLOUDFLARE_API_TOKEN` | *(blank)* | Cloudflare API token with Workers AI permission, **server-side only** |
+| `CLOUDFLARE_MODEL` | `@cf/mistralai/mistral-small-3.1-24b-instruct` | Workers AI vision model used by the backup |
+| `CLOUDFLARE_DAILY_LIMIT` | `20` | Backup requests per UTC day, so the free 10,000-neuron allowance isn't exhausted (~300 neurons per 2-page upload, measured 2026-12-17) |
 | `LOCAL_FALLBACK` | `true` | When every model fails or the daily AI quota is used up, read notes without AI (OCR + PDF text); `false` = show the error instead |
 | `AI_TIMEOUT_MS` | `90000` | Abort a Gemini request after this long (5000–600000) → 502 `AI_ERROR` |
 | `MAX_FILES` | `10` | Max files per processing request (1–50) |

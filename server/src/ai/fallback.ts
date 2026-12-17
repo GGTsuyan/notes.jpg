@@ -35,7 +35,9 @@ export class FallbackProvider implements AiProvider {
     for (const [i, { provider, remote }] of this.providers.entries()) {
       if (skipRemote && remote) continue;
       try {
-        return await provider.extract(input, options);
+        const result = await provider.extract(input, options);
+        if (i > 0) this.logger.warn(`[process] answered by ${provider.name}`);
+        return result;
       } catch (err) {
         if (!(err instanceof AiProviderError)) {
           last = new AiProviderError('upstream', 'unexpected');

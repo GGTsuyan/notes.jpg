@@ -19,7 +19,7 @@ export interface ProcessRouteDeps {
   config: Config;
   /** `null` when no API key is configured → 503 AI_NOT_CONFIGURED. */
   provider: AiProvider | null;
-  /** Reads notes without AI once the daily AI quota is used up (omitted = reject with 429). */
+  /** Used once the daily Gemini quota is spent: the Cloudflare backup and/or the local reader (omitted = reject with 429). */
   localProvider?: AiProvider | null;
   quota: DailyQuota;
   logger: Logger;
@@ -113,7 +113,7 @@ export function processRouter(deps: ProcessRouteDeps): Router {
         new HttpError(
           503,
           'AI_NOT_CONFIGURED',
-          'Reading notes isn’t set up on this server yet: it needs a Gemini API key (GEMINI_API_KEY).',
+          'Reading notes isn’t set up on this server yet: it needs a Gemini API key (GEMINI_API_KEY) or a Cloudflare backup (CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN).',
         ),
       );
       return;
@@ -168,7 +168,7 @@ export function processRouter(deps: ProcessRouteDeps): Router {
       res.on('close', onClose);
 
       try {
-        // Quota left → Gemini (and its backups, then the local reader). None left → local only.
+        // Quota left → Gemini (its backups, Cloudflare, then the local reader). None left → Cloudflare, then local.
         let active: AiProvider = provider!;
         if (!quota.tryConsume()) {
           if (!deps.localProvider) throw quotaError();

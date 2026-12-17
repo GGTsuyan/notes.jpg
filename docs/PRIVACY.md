@@ -6,6 +6,12 @@ https://ai.google.dev/gemini-api/terms redirects there). Terms change; re-read t
 ## What notes.jpg does with your files
 - The photos/PDFs you upload to "Read my notes" are sent by the server to Google's Gemini API to be read.
   Nothing else (no analytics, no third-party scripts) is sent anywhere by the app.
+- **Backup reader:** if every Gemini model fails (or Google's daily quota is used up), photos are sent to
+  **Cloudflare Workers AI** (an open model, by default Mistral Small 3.1). Cloudflare's Workers AI data-usage
+  page (checked 2026-12-17, https://developers.cloudflare.com/workers-ai/platform/data-usage/) says Cloudflare
+  "does not use Customer Content processed by Workers AI to train AI models" and processes it only as long as
+  needed. PDFs are never sent to Cloudflare. If Cloudflare can't answer either, notes are read on the
+  notes.jpg server itself without any AI service (OCR + PDF text).
 - notes.jpg itself does **not store** uploads or results. They are processed in memory and discarded. Your
   editable draft is kept in **your browser's** local storage only (clear it any time).
 - Making PDF/Word/ZIP/notes.jpg files and reopening a notes.jpg use **no AI** and send nothing to Google.

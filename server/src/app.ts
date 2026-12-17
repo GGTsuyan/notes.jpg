@@ -1,4 +1,5 @@
 import express, { type Express } from 'express';
+import { CloudflareProvider } from './ai/cloudflare.js';
 import { FallbackProvider } from './ai/fallback.js';
 import { GeminiProvider } from './ai/gemini.js';
 import { LocalReader } from './ai/local/index.js';
@@ -76,23 +77,61 @@ export function createExportRunner(config: Config): ExportRunner {
     : new InlineRunner();
 }
 
+type ChainLink = { provider: AiProvider; remote: boolean };
+const toProvider = (chain: ChainLink[], logger: { warn(message: string): void }) =>
+  chain.length === 0
+    ? null
+    : chain.length === 1
+      ? chain[0]!.provider
+      : new FallbackProvider(chain, logger);
+
+/** The Cloudflare backup from config (one instance, so its daily cap is shared), or null. */
+export function createCloudflareProvider(config: Config): AiProvider | null {
+  const cf = config.cloudflare;
+  return cf
+    ? new CloudflareProvider({
+        accountId: cf.accountId,
+        apiToken: cf.apiToken,
+        model: cf.model,
+        dailyLimit: cf.dailyLimit,
+        timeoutMs: config.gemini.timeoutMs,
+      })
+    : null;
+}
+
 /**
- * Default provider from config: the main Gemini model, then the backup models, then the local
- * reader (if any). No key → none (→ 503).
+ * Default provider from config: the main Gemini model, then the backup Gemini models, then the
+ * Cloudflare backup, then the local reader (D93). No Gemini key and no Cloudflare → none (→ 503).
  */
 export function createDefaultProvider(
   config: Config,
   local: AiProvider | null = null,
   logger: { warn(message: string): void } = console,
+  cloudflare: AiProvider | null = createCloudflareProvider(config),
 ): AiProvider | null {
   const { apiKey, model, fallbackModels, timeoutMs } = config.gemini;
-  if (!apiKey) return null;
-  const chain = [model, ...fallbackModels].map((m) => ({
-    provider: new GeminiProvider({ apiKey, model: m, timeoutMs }) as AiProvider,
-    remote: true,
-  }));
+  const chain: ChainLink[] = apiKey
+    ? [model, ...fallbackModels].map((m) => ({
+        provider: new GeminiProvider({ apiKey, model: m, timeoutMs }) as AiProvider,
+        remote: true,
+      }))
+    : [];
+  if (cloudflare) chain.push({ provider: cloudflare, remote: true });
+  if (chain.length === 0) return null;
   if (local) chain.push({ provider: local, remote: false });
-  return chain.length === 1 ? chain[0]!.provider : new FallbackProvider(chain, logger);
+  return toProvider(chain, logger);
+}
+
+/** Used once the daily Gemini quota is spent: the Cloudflare backup (if any), then the local reader. */
+export function createAfterQuotaProvider(
+  cloudflare: AiProvider | null,
+  local: AiProvider | null,
+  logger: { warn(message: string): void } = console,
+): AiProvider | null {
+  const chain: ChainLink[] = [];
+  if (cloudflare) chain.push({ provider: cloudflare, remote: true });
+  if (local) chain.push({ provider: local, remote: false });
+  return toProvider(chain, logger);
 }
 
 /** Builds the Express app without listening, so tests can drive it with supertest. */
@@ -106,10 +145,13 @@ export function createApp(deps: AppDeps): Express {
       : deps.aiProvider === undefined && config.localFallback
         ? new LocalReader()
         : null;
+  const chainLogger = { warn: (m: string) => logger.error(m) };
+  const cloudflare = deps.aiProvider === undefined ? createCloudflareProvider(config) : null;
   const provider =
     deps.aiProvider === undefined
-      ? createDefaultProvider(config, local, { warn: (m) => logger.error(m) })
+      ? createDefaultProvider(config, local, chainLogger, cloudflare)
       : deps.aiProvider;
+  const afterQuota = createAfterQuotaProvider(cloudflare, local, chainLogger);
   const app = express();
 
   app.disable('x-powered-by');
@@ -136,7 +178,7 @@ export function createApp(deps: AppDeps): Express {
     processRouter({
       config,
       provider,
-      localProvider: provider ? local : null,
+      localProvider: provider ? afterQuota : null,
       quota: deps.quota ?? new DailyQuota(config.limits.dailyQuota, now),
       logger,
       now,
