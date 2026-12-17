@@ -42,7 +42,8 @@ describe('POST /api/process', () => {
     const res = await request(app).post('/api/process').attach('files', png, 'notes.png');
     expect(res.status).toBe(503);
     expect(res.body.error.code).toBe('AI_NOT_CONFIGURED');
-    expect(res.body.error.message).toMatch(/Gemini API key/);
+    expect(res.body.error.message).toMatch(/isn’t set up on this server/);
+    expect(res.body.error.message).not.toMatch(/\bAI\b|Gemini/);
   });
 
   it('builds the Gemini provider when a key is configured (no request made here)', async () => {
@@ -235,7 +236,7 @@ describe('POST /api/process', () => {
   describe('no-AI fallback', () => {
     const localAnswer = (input: { pages: unknown[] }) => ({
       ...aiAnswer(input.pages.length),
-      warnings: [{ code: 'other', message: 'Made without AI', pageNumber: null }],
+      warnings: [{ code: 'other', message: 'Made by the server', pageNumber: null }],
     });
 
     it('Gemini and its backups fail → the local reader answers (200, same StudyData shape)', async () => {
@@ -259,7 +260,7 @@ describe('POST /api/process', () => {
       expect(res.status).toBe(200);
       expect(StudyDataSchema.safeParse(res.body.data).success).toBe(true);
       expect(res.body.data.warnings.map((w: { message: string }) => w.message)).toContain(
-        'Made without AI',
+        'Made by the server',
       );
       expect(gemini.calls).toHaveLength(1);
       expect(local.calls).toHaveLength(1);

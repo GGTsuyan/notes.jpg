@@ -174,7 +174,7 @@ describe('Open a notes.jpg file', () => {
     expect(screen.getByLabelText('Document title')).toHaveValue('Biology Notes: Cells');
     expect(screen.getByText(/opened from biology-notes-cells\.jpg/)).toBeInTheDocument();
     expect(screen.getByTestId('review-notice')).toHaveTextContent(
-      'Opened biology-notes-cells.jpg. Nothing was sent to the AI.',
+      'Opened biology-notes-cells.jpg. Nothing was sent out to be read.',
     );
     expect(screen.getByTestId('review-notice')).toHaveTextContent('1 original page was restored');
     await waitFor(() =>

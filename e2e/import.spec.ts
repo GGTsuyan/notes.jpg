@@ -172,7 +172,7 @@ test('export notes.jpg → reopen (no AI) → add a page → export biology-note
   await page.getByLabel('Open a notes.jpg file').setInputFiles(original);
   await expect(page).toHaveURL(/\/review$/);
   await expect(page.getByTestId('review-notice')).toContainText(
-    'Opened biology-notes.jpg. Nothing was sent to the AI.',
+    'Opened biology-notes.jpg. Nothing was sent out to be read.',
   );
   await expect(page.getByText(/opened from biology-notes\.jpg/)).toBeVisible();
   await expect(page.getByLabel('Document title')).toHaveValue('Biology Notes');

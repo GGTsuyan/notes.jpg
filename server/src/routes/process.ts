@@ -53,13 +53,13 @@ function aiFailureToHttp(err: AiProviderError): HttpError {
       return new HttpError(
         502,
         'AI_ERROR',
-        'The AI service is busy right now. Please try again in a minute.',
+        'The reader is busy right now. Please try again in a minute.',
       );
     case 'blocked':
       return new HttpError(
         502,
         'AI_ERROR',
-        'These pages couldn’t be read because the AI service declined their content. Try different pages.',
+        'These pages couldn’t be read because the reader declined their content. Try different pages.',
       );
     case 'too_long':
       return new HttpError(
@@ -113,7 +113,7 @@ export function processRouter(deps: ProcessRouteDeps): Router {
         new HttpError(
           503,
           'AI_NOT_CONFIGURED',
-          'Reading notes isn’t set up on this server yet: it needs a Gemini API key (GEMINI_API_KEY) or a Cloudflare backup (CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN).',
+          'Reading notes isn’t set up on this server yet. Please try again later.',
         ),
       );
       return;

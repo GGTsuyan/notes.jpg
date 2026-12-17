@@ -31,7 +31,7 @@ export function ReviewPage() {
     if (arrival?.added) return describeMerge(arrival.added);
     const o = arrival?.opened;
     if (!o) return null;
-    const lines = [`Opened ${o.filename}. Nothing was sent to the AI.`];
+    const lines = [`Opened ${o.filename}. Nothing was sent out to be read.`];
     if (o.originals > 0) {
       lines.push(
         `${o.originals} original ${o.originals === 1 ? 'page was' : 'pages were'} restored and will be included in your next export.`,

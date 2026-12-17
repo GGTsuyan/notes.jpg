@@ -77,7 +77,7 @@ export function toApiError(status: number, code: string | undefined, serverMessa
     case 'AI_NOT_CONFIGURED':
       return new ApiError(
         code,
-        'Reading notes isn’t set up on this server yet — it needs a Gemini API key. You can try again once it’s configured.',
+        'Reading notes isn’t set up on this server yet. Please try again later.',
         status,
         true,
       );

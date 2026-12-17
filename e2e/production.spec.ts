@@ -261,7 +261,7 @@ test('core workflow on the production build: upload → process → edit → not
   await page.getByLabel('Open a notes.jpg file').setInputFiles(jpg);
   await page.getByRole('button', { name: 'Replace and open' }).click();
   await expect(page).toHaveURL(/\/review$/);
-  await expect(page.getByTestId('review-notice')).toContainText('Nothing was sent to the AI.');
+  await expect(page.getByTestId('review-notice')).toContainText('Nothing was sent out to be read.');
   await expect(page.getByTestId('review-notice')).toContainText('2 original pages were restored');
   expect(processBodies).toHaveLength(1);
 

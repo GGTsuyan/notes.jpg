@@ -14,7 +14,7 @@ export interface LocalPage {
 }
 
 export const LOCAL_NOTICE =
-  'Made without AI because the AI service was unavailable. Check the text and the study items before exporting.';
+  'Made by the server’s simpler reader because the usual one was unavailable. Check the text and the study items before exporting.';
 
 interface Section {
   title: string;

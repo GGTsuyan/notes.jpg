@@ -7,6 +7,9 @@ describe('About page', () => {
     renderApp('/about');
     expect(await screen.findByRole('heading', { name: /privacy and limits/i })).toBeTruthy();
     expect(screen.getByText(/sent to Google’s Gemini API/)).toBeTruthy();
+    expect(screen.getByText(/Cloudflare’s Workers AI service/)).toBeTruthy();
+    expect(screen.getByText(/kept only in this browser/)).toBeTruthy();
+    expect(screen.queryByText(/asleep/)).toBeNull();
   });
   it('is linked from the footer', async () => {
     renderApp('/');

@@ -21,40 +21,32 @@ export function AboutPage() {
           that.
         </li>
         <li>
-          If Gemini can’t answer, your photos may instead be read by an open model on Cloudflare
-          Workers AI. Cloudflare says it does not use this content to train AI models. If that fails
-          too, the notes are read on our own server without AI.
+          If Gemini can’t answer, your photos may instead be sent to Cloudflare’s Workers AI service
+          to be read. Cloudflare says it does not use this content for training. If that fails too,
+          the notes are read on our own server and nothing is sent elsewhere.
         </li>
         <li>
           notes.jpg itself does not store your notes or files: they are processed in memory and your
           draft stays in your own browser. The hosting service may still keep ordinary server logs.
         </li>
         <li>
-          Making a file (PDF, Word, notes.jpg…) and reopening a notes.jpg does not use the AI at
-          all.
+          Making a file (PDF, Word, notes.jpg…) and reopening a notes.jpg happen on our server
+          alone: nothing is sent to Google or Cloudflare.
         </li>
       </ul>
 
       <h2 className="mt-10 text-heading font-semibold">Good to know</h2>
       <ul className="mt-4 list-disc space-y-3 pl-5 text-body text-ink-muted marker:text-faint">
-        <li>
-          The free service can be asleep: the first visit after a quiet period may take a minute.
-        </li>
-        <li>
-          There is a daily limit on how many times notes can be read. If it is reached, try again
-          tomorrow.
-        </li>
-        <li>
-          Handwriting is read by AI and can contain mistakes. Check the text before you study from
-          it.
-        </li>
+        <li>Reading handwriting can go wrong. Check the text before you study from it.</li>
+        <li>Your draft is kept only in this browser. Export a file to keep it.</li>
+        <li>There is a daily limit on reading notes. If it is reached, try again tomorrow.</li>
         <li>
           Chat apps shrink photos and remove the hidden study layers inside a notes.jpg. Send it as
           a file or document, not as a photo.
         </li>
         <li>
-          Chinese, Japanese, Korean and emoji characters do not appear in the PDF (they are in the
-          other formats).
+          Chinese, Japanese, Korean and emoji characters don’t appear in the PDF. Use another format
+          for those.
         </li>
       </ul>
 
