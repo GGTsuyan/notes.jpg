@@ -1,6 +1,20 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { Link } from 'react-router';
-import { textLink } from '../components/ui';
+import ownerPhoto from '../assets/gabriel-suyan.jpg';
+import { secondaryButton, textLink } from '../components/ui';
+
+/** The owner's introduction. Edit the text here; the photo lives in src/assets/. */
+const OWNER = {
+  heading: 'Who’s behind this',
+  name: 'Gabriel Suyan',
+  hiBefore: 'Hi, I’m ',
+  hiAfter: ', a fresh Computer Science graduate from the Philippines.',
+  why: 'I made notes.jpg so students can turn the notes they already have into something they can study from: a summary, flashcards, a quiz and a mind map, all in one file.',
+  sayHi: 'Say hi, or follow along as it grows:',
+  instagramLabel: 'Instagram @gabsuyann',
+  instagramUrl: 'https://www.instagram.com/gabsuyann',
+  photoAlt: 'Gabriel Suyan in a graduation cap and gown',
+};
 
 /** Short privacy + limitations page. Full versions: docs/PRIVACY.md and docs/LIMITATIONS.md. */
 export function AboutPage() {
@@ -10,6 +24,21 @@ export function AboutPage() {
       data-testid="about-page"
     >
       <h1 className="text-title font-semibold">Privacy and limits</h1>
+
+      <h2 className="mt-10 text-heading font-semibold">Good to know</h2>
+      <ul className="mt-4 list-disc space-y-3 pl-5 text-body text-ink-muted marker:text-faint">
+        <li>Reading handwriting can go wrong. Check the text before you study from it.</li>
+        <li>Your draft is kept only in this browser. Export a file to keep it.</li>
+        <li>There is a daily limit on reading notes. If it is reached, try again tomorrow.</li>
+        <li>
+          Chat apps shrink photos and remove the hidden study layers inside a notes.jpg. Send it as
+          a file or document, not as a photo.
+        </li>
+        <li>
+          Chinese, Japanese, Korean and emoji characters don’t appear in the PDF. Use another format
+          for those.
+        </li>
+      </ul>
 
       <h2 className="mt-10 text-heading font-semibold">Where your notes go</h2>
       <ul className="mt-4 list-disc space-y-3 pl-5 text-body text-ink-muted marker:text-faint">
@@ -35,20 +64,42 @@ export function AboutPage() {
         </li>
       </ul>
 
-      <h2 className="mt-10 text-heading font-semibold">Good to know</h2>
-      <ul className="mt-4 list-disc space-y-3 pl-5 text-body text-ink-muted marker:text-faint">
-        <li>Reading handwriting can go wrong. Check the text before you study from it.</li>
-        <li>Your draft is kept only in this browser. Export a file to keep it.</li>
-        <li>There is a daily limit on reading notes. If it is reached, try again tomorrow.</li>
-        <li>
-          Chat apps shrink photos and remove the hidden study layers inside a notes.jpg. Send it as
-          a file or document, not as a photo.
-        </li>
-        <li>
-          Chinese, Japanese, Korean and emoji characters don’t appear in the PDF. Use another format
-          for those.
-        </li>
-      </ul>
+      <section aria-labelledby="who-heading" className="mt-12 border-t border-line pt-10">
+        <h2 id="who-heading" className="text-heading font-semibold">
+          {OWNER.heading}
+        </h2>
+        <div className="mt-5 flex flex-col gap-5 sm:flex-row sm:items-start sm:gap-6">
+          <img
+            src={ownerPhoto}
+            alt={OWNER.photoAlt}
+            width={480}
+            height={640}
+            loading="lazy"
+            className="h-auto w-28 shrink-0 rounded-md border border-line object-cover"
+          />
+          <div className="min-w-0 space-y-3 text-body text-ink-muted">
+            <p>
+              {OWNER.hiBefore}
+              <strong className="font-semibold text-ink">{OWNER.name}</strong>
+              {OWNER.hiAfter}
+            </p>
+            <p>{OWNER.why}</p>
+            <div className="border-t border-line pt-4">
+              <p className="text-ui text-faint">{OWNER.sayHi}</p>
+              <a
+                href={OWNER.instagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`${OWNER.instagramLabel} (opens in a new tab)`}
+                className={`${secondaryButton} mt-3`}
+              >
+                {OWNER.instagramLabel}
+                <ExternalLink size={16} strokeWidth={1.75} aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <div className="mt-12">
         <Link to="/" className={textLink}>
