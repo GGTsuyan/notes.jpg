@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-6Tv5QbT5UvDXooU2FRCFrnqITw90LO1SGeIh9yrzqr0='; style-src 'sha256-Ul81PU8d4l3JasSiMvuXRgJ6h4B+wd82dcN8M6DmK9I='; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RSKca7ZFIO82eMm3QDQu9fmuy0ZPG3fAqo0NtHR6ot0='; style-src 'sha256-YYchKh9HvXFsA6Iqhgz2n3o49Max2pPVA/ZIX3JCTUc='; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="generator" content="notes.jpg">
@@ -1458,17 +1458,39 @@ button {
   .footer {
     margin-top: 32px;
   }
+}
+
+/* Math (D94): native MathML pre-rendered by the server; no web fonts, the system math font. */
+.math math {
+  font-family: 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', 'Noto Sans Math', math;
+  font-size: 1.05em;
+}
+.math-display {
+  display: block;
+  margin: 0.35em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+}
+/* temml spaces matrix columns with inline styles, which the CSP drops: same spacing here. */
+.math mtd {
+  padding: 0.15em 0.5em;
+}
+.source-text .math-display {
+  margin: 0.3em 0;
 }</style>
 </head>
 <body>
-<div id="notesjpg-root"><noscript><p class="fatal">This study guide needs JavaScript to show your notes. Open the file in a current browser such as Chrome, Edge, Firefox or Safari.</p></noscript><svg id="notesjpg-svg-ns" width="0" height="0" aria-hidden="true"></svg></div>
+<div id="notesjpg-root"><noscript><p class="fatal">This study guide needs JavaScript to show your notes. Open the file in a current browser such as Chrome, Edge, Firefox or Safari.</p></noscript><svg id="notesjpg-svg-ns" width="0" height="0" aria-hidden="true"></svg><math id="notesjpg-math-ns" aria-hidden="true"></math></div>
 <script type="application/json" id="notesjpg-data">{"schemaVersion":1,"title":"Biology Notes — The Cell","subject":"General Biology 1","language":["en","fil"],"createdAt":"2026-12-15T08:00:00.000Z","updatedAt":"2026-12-15T09:30:00.000Z","pages":[{"id":"p1","sourceName":"biology-notes.jpg","extractedText":"THE CELL — basic unit of life\n\nCell theory (Schleiden, Schwann, Virchow):\n1. All living things are made of cells\n2. Cell = basic unit of structure \u0026 function\n3. All cells come from pre-existing cells\n\nProkaryotic vs eukaryotic\n- prokaryote: no nucleus, DNA in nucleoid (bacteria)\n- eukaryote: has nucleus + membrane-bound organelles (plants, animals, fungi)\n\nPlasma membrane = phospholipid bilayer, selectively permeable","confidence":"high","unclearSegments":[]},{"id":"p2","sourceName":"biology-notes-2.jpg","extractedText":"ORGANELLES\nnucleus — control center, holds DNA\nmitochondria — powerhouse, cellular respiration → ATP\nribosomes — protein synthesis\nrough ER — has ribosomes, makes proteins\nsmooth ER — lipids, detox\nGolgi — packages \u0026 ships proteins\nchloroplast (plants only) — photosynthesis\n\nTandaan: ang mitochondria ay may sariling DNA! [unclear] endosymbiotic theory","confidence":"medium","unclearSegments":["word before “endosymbiotic theory”"]}],"topics":[{"id":"t1","title":"Cell theory","summary":"Every living thing is made of cells. The cell is the smallest unit that carries out the functions of life, and new cells only come from cells that already exist.","keyPoints":["All living things are made of one or more cells","The cell is the basic unit of structure and function","All cells come from pre-existing cells (Virchow)"]},{"id":"t2","title":"Prokaryotic and eukaryotic cells","summary":"Prokaryotes such as bacteria have no nucleus; their DNA sits in a region called the nucleoid. Eukaryotes — plants, animals and fungi — keep their DNA in a nucleus and have membrane-bound organelles.","keyPoints":["Prokaryotes: no nucleus, DNA in the nucleoid","Eukaryotes: nucleus and membrane-bound organelles","Both have a plasma membrane, cytoplasm and ribosomes"]},{"id":"t3","title":"Organelles and their jobs","summary":"Inside a eukaryotic cell, each organelle has a specific job, from storing DNA to building proteins and releasing energy.","keyPoints":["Nucleus: control center that holds the DNA","Mitochondria: cellular respiration, which makes ATP","Ribosomes and rough ER: protein synthesis","Golgi apparatus: packages and ships proteins","Chloroplasts (plants only): photosynthesis"]},{"id":"t4","title":"The plasma membrane","summary":"A phospholipid bilayer that surrounds the cell and is selectively permeable: it decides what enters and leaves.","keyPoints":["Made of a phospholipid bilayer","Selectively permeable"]}],"definitions":[{"id":"d1","term":"Cell","definition":"The basic unit of structure and function in all living things.","topicId":"t1"},{"id":"d2","term":"Prokaryote","definition":"A cell without a nucleus or membrane-bound organelles, such as a bacterium.","topicId":"t2"},{"id":"d3","term":"Eukaryote","definition":"A cell whose DNA is enclosed in a nucleus and that has membrane-bound organelles.","topicId":"t2"},{"id":"d4","term":"Nucleoid","definition":"The region of a prokaryotic cell where its DNA is found.","topicId":"t2"},{"id":"d5","term":"ATP","definition":"Adenosine triphosphate, the molecule cells use to store and transfer energy.","topicId":"t3"},{"id":"d6","term":"Selectively permeable","definition":"Letting some substances pass through while keeping others out.","topicId":"t4"},{"id":"d7","term":"Endosymbiotic theory","definition":"The idea that mitochondria and chloroplasts were once free-living prokaryotes taken in by a larger cell."}],"flashcards":[{"id":"f1","front":"What are the three parts of the cell theory?","back":"All living things are made of cells; the cell is the basic unit of structure and function; all cells come from pre-existing cells.","topicId":"t1"},{"id":"f2","front":"Which scientist said that all cells come from pre-existing cells?","back":"Rudolf Virchow","topicId":"t1"},{"id":"f3","front":"Where is the DNA of a prokaryote found?","back":"In the nucleoid","topicId":"t2"},{"id":"f4","front":"Give two examples of eukaryotes.","back":"Plants and animals (also fungi and protists)","topicId":"t2"},{"id":"f5","front":"What is the powerhouse of the cell?","back":"The mitochondrion — it makes ATP through cellular respiration","topicId":"t3"},{"id":"f6","front":"Which organelle packages and ships proteins?","back":"The Golgi apparatus","topicId":"t3"},{"id":"f7","front":"What is the difference between rough and smooth ER?","back":"Rough ER has ribosomes and makes proteins; smooth ER makes lipids and helps with detoxification.","topicId":"t3"},{"id":"f8","front":"Saan nagaganap ang photosynthesis?","back":"Sa chloroplast (plants only)","topicId":"t3"},{"id":"f9","front":"What is the plasma membrane made of?","back":"A phospholipid bilayer","topicId":"t4"},{"id":"f10","front":"What does “selectively permeable” mean?","back":"It lets some substances through and keeps others out.","topicId":"t4"}],"quiz":[{"id":"q1","question":"Which organelle produces most of the cell’s ATP?","choices":["Nucleus","Mitochondrion","Golgi apparatus","Ribosome"],"answerIndex":1,"explanation":"Mitochondria carry out cellular respiration, which releases energy stored as ATP.","topicId":"t3"},{"id":"q2","question":"Which of these cells has no nucleus?","choices":["Plant cell","Animal cell","Bacterium","Fungal cell"],"answerIndex":2,"explanation":"Bacteria are prokaryotes: their DNA is in the nucleoid, not in a nucleus.","topicId":"t2"},{"id":"q3","question":"“All cells come from pre-existing cells” is part of which idea?","choices":["Cell theory","Endosymbiotic theory","Theory of evolution"],"answerIndex":0,"explanation":"It is the third part of the cell theory, credited to Rudolf Virchow.","topicId":"t1"},{"id":"q4","question":"What is the main job of ribosomes?","choices":["Making lipids","Protein synthesis","Photosynthesis","Storing DNA"],"answerIndex":1,"explanation":"Ribosomes build proteins, either free in the cytoplasm or on the rough ER.","topicId":"t3"},{"id":"q5","question":"The plasma membrane is described as selectively permeable. This means it…","choices":["lets every substance pass freely","blocks every substance","lets some substances through and keeps others out","only lets water through"],"answerIndex":2,"explanation":"The phospholipid bilayer controls what enters and leaves the cell.","topicId":"t4"},{"id":"q6","question":"Which organelle is found in plant cells but not in animal cells?","choices":["Mitochondrion","Chloroplast","Ribosome","Nucleus"],"answerIndex":1,"explanation":"Chloroplasts carry out photosynthesis, which only plants (and algae) do.","topicId":"t3"}],"mindMap":{"id":"m0","label":"The Cell","children":[{"id":"m1","label":"Cell theory","children":[{"id":"m11","label":"All living things are made of cells","children":[]},{"id":"m12","label":"Basic unit of life","children":[]},{"id":"m13","label":"Cells come from cells","children":[]}]},{"id":"m2","label":"Cell types","children":[{"id":"m21","label":"Prokaryotic","children":[{"id":"m211","label":"No nucleus","children":[]},{"id":"m212","label":"Bacteria","children":[]}]},{"id":"m22","label":"Eukaryotic","children":[{"id":"m221","label":"Nucleus","children":[]},{"id":"m222","label":"Plants, animals, fungi","children":[]}]}]},{"id":"m3","label":"Organelles","children":[{"id":"m31","label":"Nucleus — holds DNA","children":[]},{"id":"m32","label":"Mitochondria — ATP","children":[]},{"id":"m33","label":"Ribosomes — proteins","children":[]},{"id":"m34","label":"Golgi — packaging","children":[]},{"id":"m35","label":"Chloroplast — photosynthesis","children":[]}]},{"id":"m4","label":"Plasma membrane","children":[{"id":"m41","label":"Phospholipid bilayer","children":[]},{"id":"m42","label":"Selectively permeable","children":[]}]}]},"warnings":[{"code":"unclear_text","message":"One word on page 2, just before “endosymbiotic theory”, was hard to read.","pageId":"p2"}]}</script>
+<script type="application/json" id="notesjpg-math">{"v":1,"s":{}}</script>
 <script id="notesjpg-app">/*
  * notes.jpg offline study guide runtime.
  *
  * Plain ES2019, no dependencies, inlined into the exported .html file and allowed by a
  * hash-based Content-Security-Policy. Reads the study data from the inert JSON block
- * (#notesjpg-data, type application/json) and builds every element with
+ * (#notesjpg-data, type application/json) — and pre-rendered MathML as data from #notesjpg-math —
+ * and builds every element with
  * DOM APIs (createElement / textContent). Data is never parsed as HTML. The page makes no
  * network requests. Progress is kept in localStorage when the browser allows it.
  */
@@ -1509,6 +1531,7 @@ button {
     'notesjpg-root': true,
     'notesjpg-style': true,
     'notesjpg-data': true,
+    'notesjpg-math': true,
     'notesjpg-app': true,
   };
 
@@ -1583,10 +1606,115 @@ button {
     return node;
   }
 
+  // ---------------------------------------------------------------- math (D94)
+
+  /**
+   * Equations arrive pre-rendered by the server as MathML in a second inert JSON block
+   * (#notesjpg-math): for each study string that contains math, its pieces — text, or
+   * [display, tree] where tree = [tag, attributes, ...children]. Elements are built with
+   * createElementNS from an allowlist of MathML tags and attributes; text goes through text
+   * nodes. Strings without an entry (or any malformed entry) are shown as plain text.
+   */
+  var mathNs = (function () {
+    var probe = doc.getElementById('notesjpg-math-ns');
+    return probe ? probe.namespaceURI : null;
+  })();
+
+  var MATH_TAGS = {};
+  'math mrow mi mn mo ms mtext mspace mfrac msqrt mroot msub msup msubsup munder mover munderover mmultiscripts mprescripts none mtable mtr mtd mpadded mphantom mstyle menclose merror semantics'
+    .split(' ')
+    .forEach(function (t) {
+      MATH_TAGS[t] = true;
+    });
+  var MATH_ATTRS = {};
+  'display displaystyle scriptlevel mathvariant fence form stretchy separator lspace rspace movablelimits accent accentunder largeop symmetric minsize maxsize width height depth voffset linethickness columnalign rowalign columnspacing rowspacing columnlines rowlines frame notation columnspan rowspan mathsize'
+    .split(' ')
+    .forEach(function (a) {
+      MATH_ATTRS[a] = true;
+    });
+
+  var mathIndex = (function () {
+    try {
+      var source = doc.getElementById('notesjpg-math');
+      var parsed = JSON.parse(source ? source.textContent : '');
+      return parsed && parsed.v === 1 && parsed.s && typeof parsed.s === 'object' ? parsed.s : {};
+    } catch (_err) {
+      return {};
+    }
+  })();
+
+  /** Same key as the server: FNV-1a of the UTF-16 code units, base 36, plus the length. */
+  function mathKey(text) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h.toString(36) + '.' + text.length.toString(36);
+  }
+
+  function mathElement(tree, depth) {
+    if (typeof tree === 'string') return doc.createTextNode(tree);
+    if (!Array.isArray(tree) || depth > 64 || !MATH_TAGS[tree[0]]) return null;
+    var attrs = tree[1];
+    if (!attrs || typeof attrs !== 'object') return null;
+    var node = doc.createElementNS(mathNs, tree[0]);
+    var keys = Object.keys(attrs);
+    for (var k = 0; k < keys.length; k++) {
+      if (MATH_ATTRS[keys[k]] === true && typeof attrs[keys[k]] === 'string')
+        node.setAttribute(keys[k], attrs[keys[k]]);
+    }
+    for (var i = 2; i < tree.length; i++) {
+      var child = mathElement(tree[i], depth + 1);
+      if (!child) return null;
+      node.appendChild(child);
+    }
+    return node;
+  }
+
+  /** The nodes for a string with math, or null to show it as plain text. */
+  function richNodes(text) {
+    if (!mathNs || text.indexOf('$') < 0 && text.indexOf('\\') < 0) return null;
+    var key = mathKey(text);
+    if (!Object.prototype.hasOwnProperty.call(mathIndex, key)) return null;
+    var pieces = mathIndex[key];
+    if (!Array.isArray(pieces)) return null;
+    var nodes = [];
+    for (var i = 0; i < pieces.length; i++) {
+      var piece = pieces[i];
+      if (typeof piece === 'string') {
+        nodes.push(doc.createTextNode(piece));
+        continue;
+      }
+      if (!Array.isArray(piece) || piece[1] === undefined || !Array.isArray(piece[1])) return null;
+      if (piece[1][0] !== 'math') return null;
+      var math = mathElement(piece[1], 0);
+      if (!math) return null;
+      var wrap = doc.createElement('span');
+      wrap.className = piece[0] === 1 ? 'math math-display' : 'math';
+      wrap.appendChild(math);
+      nodes.push(wrap);
+    }
+    return nodes;
+  }
+
+  function setRich(node, text) {
+    var nodes = richNodes(text);
+    if (!nodes) {
+      node.textContent = text;
+      return;
+    }
+    clear(node);
+    nodes.forEach(function (n) {
+      node.appendChild(n);
+    });
+  }
+
   function applyOpts(node, opts) {
     if (!opts) return;
     if (opts.className) node.className = opts.className;
     if (opts.text !== undefined && opts.text !== null) node.textContent = String(opts.text);
+    if (opts.rich !== undefined && opts.rich !== null) setRich(node, String(opts.rich));
     if (opts.attrs) {
       Object.keys(opts.attrs).forEach(function (key) {
         var value = opts.attrs[key];
@@ -2047,16 +2175,16 @@ button {
             attrs: { 'aria-hidden': 'true' },
           }),
           el('div', null, [
-            el('h3', { text: str(topic.title) }),
+            el('h3', { rich: str(topic.title) }),
             str(topic.summary).trim()
-              ? el('p', { className: 'topic-summary', text: str(topic.summary) })
+              ? el('p', { className: 'topic-summary', rich: str(topic.summary) })
               : null,
             points.length
               ? el(
                   'ul',
                   { className: 'points', attrs: { 'aria-label': 'Key points' } },
                   points.map(function (p) {
-                    return el('li', { text: str(p) });
+                    return el('li', { rich: str(p) });
                   }),
                 )
               : null,
@@ -2072,9 +2200,9 @@ button {
         var topicName = d.topicId ? topicTitles[d.topicId] : '';
         dl.appendChild(
           el('div', { className: 'glossary-row' }, [
-            el('dt', { text: str(d.term) }),
+            el('dt', { rich: str(d.term) }),
             el('dd', null, [
-              str(d.definition),
+              el('span', { rich: str(d.definition) }),
               topicName ? el('span', { className: 'glossary-topic', text: topicName }) : null,
             ]),
           ]),
@@ -2128,7 +2256,7 @@ button {
             ]),
             el('div', { className: 'source-body' }, [
               str(p.extractedText).trim()
-                ? el('pre', { className: 'source-text', text: str(p.extractedText) })
+                ? el('pre', { className: 'source-text', rich: str(p.extractedText) })
                 : el('p', { className: 'source-text', text: 'No text was read from this page.' }),
               unclear.length
                 ? el('p', {
@@ -2360,8 +2488,8 @@ button {
         { className: 'print-only' },
         cards.map(function (c) {
           return el('div', { className: 'print-card' }, [
-            el('div', { text: str(c.front) }),
-            el('div', { text: str(c.back) }),
+            el('div', { rich: str(c.front) }),
+            el('div', { rich: str(c.back) }),
           ]);
         }),
       ),
@@ -2463,9 +2591,9 @@ button {
       return;
     }
 
-    e.frontText.textContent = str(c.front);
+    setRich(e.frontText, str(c.front));
     e.frontText.className = textSize(c.front);
-    e.backText.textContent = str(c.back);
+    setRich(e.backText, str(c.back));
     e.backText.className = textSize(c.back);
     var status = progress.marks[c.id] || '';
     var statusText = status === 'known' ? 'Known' : status === 'review' ? 'Needs review' : '';
@@ -2598,19 +2726,19 @@ button {
         { className: 'print-only' },
         questions.map(function (q, i) {
           return el('li', { className: 'print-q' }, [
-            el('p', { text: i + 1 + '. ' + str(q.question) }),
+            el('p', null, [i + 1 + '. ', el('span', { rich: str(q.question) })]),
             el(
               'ol',
               null,
               arr(q.choices).map(function (choice, ci) {
                 return el('li', {
                   className: ci === q.answerIndex ? 'answer' : '',
-                  text: str(choice),
+                  rich: str(choice),
                 });
               }),
             ),
             str(q.explanation).trim()
-              ? el('p', { className: 'print-expl', text: str(q.explanation) })
+              ? el('p', { className: 'print-expl', rich: str(q.explanation) })
               : null,
           ]);
         }),
@@ -2638,7 +2766,7 @@ button {
 
     var heading = el('h3', {
       className: 'qz-question',
-      text: str(q.question),
+      rich: str(q.question),
       attrs: { id: 'qz-question', tabindex: '-1' },
     });
 
@@ -2674,7 +2802,7 @@ button {
               text: letter(i),
               attrs: { 'aria-hidden': 'true' },
             }),
-            el('span', { className: 'choice-text', text: str(choice) }),
+            el('span', { className: 'choice-text', rich: str(choice) }),
             state2 ? el('span', { className: 'choice-state', text: state2 }) : null,
           ],
         ),
@@ -2697,7 +2825,7 @@ button {
               '.',
         }),
         str(q.explanation).trim()
-          ? el('p', { className: 'explanation', text: str(q.explanation) })
+          ? el('p', { className: 'explanation', rich: str(q.explanation) })
           : null,
       ]);
       var last = state.index >= state.ids.length - 1;
@@ -2841,7 +2969,7 @@ button {
                 var q = questionById[id];
                 var yours = state.answers[id];
                 return el('li', null, [
-                  el('p', { className: 'missed-q', text: str(q.question) }),
+                  el('p', { className: 'missed-q', rich: str(q.question) }),
                   el('p', { className: 'missed-a' }, [
                     yours === undefined
                       ? el('span', { className: 'bad', text: 'Not answered' })
@@ -2856,7 +2984,7 @@ button {
                     }),
                   ]),
                   str(q.explanation).trim()
-                    ? el('p', { className: 'missed-a', text: str(q.explanation) })
+                    ? el('p', { className: 'missed-a', rich: str(q.explanation) })
                     : null,
                 ]);
               }),

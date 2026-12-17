@@ -96,7 +96,7 @@ async function expectNoStrayContent(page: Page) {
       }
     }
     for (const el of Array.from(document.body.children)) {
-      if (!/^(notesjpg-root|notesjpg-style|notesjpg-data|notesjpg-app)$/.test(el.id)) {
+      if (!/^(notesjpg-root|notesjpg-style|notesjpg-data|notesjpg-math|notesjpg-app)$/.test(el.id)) {
         if (!/^(META|TITLE)$/.test(el.tagName)) found.push(`element ${el.tagName}#${el.id}`);
       }
     }
@@ -337,7 +337,7 @@ for (const mode of MODES) {
         scripts: document.scripts.length,
         styles: document.querySelectorAll('style').length,
       }));
-      expect(injected).toEqual({ pwned: undefined, elements: 0, scripts: 2, styles: 1 });
+      expect(injected).toEqual({ pwned: undefined, elements: 0, scripts: 3, styles: 1 });
       await expectNoStrayContent(page);
       await guideScreenshot(page, { path: shot(info.project.name, `${mode.name}-hostile`) });
       expect(guide.errors).toEqual([]);

@@ -1,10 +1,11 @@
-import { LIMITS, type StudyData } from '@notes-jpg/shared';
+import { LIMITS, mathToPlainText, type StudyData } from '@notes-jpg/shared';
 
 /**
  * CSV exports (RFC 4180): CRLF line endings, every field quoted when it contains `,` `"` CR or
  * LF (quotes doubled), UTF-8 with a BOM so Excel detects the encoding. Formula injection guard
  * (OWASP): a cell starting with `=` `+` `-` `@` TAB or CR gets a leading `'` so spreadsheets show
- * it as text instead of evaluating it.
+ * it as text instead of evaluating it. Math (`$…$`, D94) is written as readable Unicode (½, x², √)
+ * so flashcard apps and spreadsheets show it without a LaTeX renderer.
  */
 
 export const CSV_BOM = '\uFEFF';
@@ -22,7 +23,7 @@ export function csvField(value: string): string {
 
 /** Full CSV document (BOM + header + rows, CRLF-terminated). */
 export function toCsv(header: readonly string[], rows: ReadonlyArray<readonly string[]>): string {
-  const lines = [header, ...rows].map((r) => r.map(csvField).join(','));
+  const lines = [header, ...rows].map((r) => r.map((v) => csvField(mathToPlainText(v))).join(','));
   return `${CSV_BOM}${lines.join('\r\n')}\r\n`;
 }
 

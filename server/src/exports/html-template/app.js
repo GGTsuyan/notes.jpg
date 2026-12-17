@@ -3,7 +3,8 @@
  *
  * Plain ES2019, no dependencies, inlined into the exported .html file and allowed by a
  * hash-based Content-Security-Policy. Reads the study data from the inert JSON block
- * (#notesjpg-data, type application/json) and builds every element with
+ * (#notesjpg-data, type application/json) — and pre-rendered MathML as data from #notesjpg-math —
+ * and builds every element with
  * DOM APIs (createElement / textContent). Data is never parsed as HTML. The page makes no
  * network requests. Progress is kept in localStorage when the browser allows it.
  */
@@ -44,6 +45,7 @@
     'notesjpg-root': true,
     'notesjpg-style': true,
     'notesjpg-data': true,
+    'notesjpg-math': true,
     'notesjpg-app': true,
   };
 
@@ -118,10 +120,115 @@
     return node;
   }
 
+  // ---------------------------------------------------------------- math (D94)
+
+  /**
+   * Equations arrive pre-rendered by the server as MathML in a second inert JSON block
+   * (#notesjpg-math): for each study string that contains math, its pieces — text, or
+   * [display, tree] where tree = [tag, attributes, ...children]. Elements are built with
+   * createElementNS from an allowlist of MathML tags and attributes; text goes through text
+   * nodes. Strings without an entry (or any malformed entry) are shown as plain text.
+   */
+  var mathNs = (function () {
+    var probe = doc.getElementById('notesjpg-math-ns');
+    return probe ? probe.namespaceURI : null;
+  })();
+
+  var MATH_TAGS = {};
+  'math mrow mi mn mo ms mtext mspace mfrac msqrt mroot msub msup msubsup munder mover munderover mmultiscripts mprescripts none mtable mtr mtd mpadded mphantom mstyle menclose merror semantics'
+    .split(' ')
+    .forEach(function (t) {
+      MATH_TAGS[t] = true;
+    });
+  var MATH_ATTRS = {};
+  'display displaystyle scriptlevel mathvariant fence form stretchy separator lspace rspace movablelimits accent accentunder largeop symmetric minsize maxsize width height depth voffset linethickness columnalign rowalign columnspacing rowspacing columnlines rowlines frame notation columnspan rowspan mathsize'
+    .split(' ')
+    .forEach(function (a) {
+      MATH_ATTRS[a] = true;
+    });
+
+  var mathIndex = (function () {
+    try {
+      var source = doc.getElementById('notesjpg-math');
+      var parsed = JSON.parse(source ? source.textContent : '');
+      return parsed && parsed.v === 1 && parsed.s && typeof parsed.s === 'object' ? parsed.s : {};
+    } catch (_err) {
+      return {};
+    }
+  })();
+
+  /** Same key as the server: FNV-1a of the UTF-16 code units, base 36, plus the length. */
+  function mathKey(text) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h.toString(36) + '.' + text.length.toString(36);
+  }
+
+  function mathElement(tree, depth) {
+    if (typeof tree === 'string') return doc.createTextNode(tree);
+    if (!Array.isArray(tree) || depth > 64 || !MATH_TAGS[tree[0]]) return null;
+    var attrs = tree[1];
+    if (!attrs || typeof attrs !== 'object') return null;
+    var node = doc.createElementNS(mathNs, tree[0]);
+    var keys = Object.keys(attrs);
+    for (var k = 0; k < keys.length; k++) {
+      if (MATH_ATTRS[keys[k]] === true && typeof attrs[keys[k]] === 'string')
+        node.setAttribute(keys[k], attrs[keys[k]]);
+    }
+    for (var i = 2; i < tree.length; i++) {
+      var child = mathElement(tree[i], depth + 1);
+      if (!child) return null;
+      node.appendChild(child);
+    }
+    return node;
+  }
+
+  /** The nodes for a string with math, or null to show it as plain text. */
+  function richNodes(text) {
+    if (!mathNs || text.indexOf('$') < 0 && text.indexOf('\\') < 0) return null;
+    var key = mathKey(text);
+    if (!Object.prototype.hasOwnProperty.call(mathIndex, key)) return null;
+    var pieces = mathIndex[key];
+    if (!Array.isArray(pieces)) return null;
+    var nodes = [];
+    for (var i = 0; i < pieces.length; i++) {
+      var piece = pieces[i];
+      if (typeof piece === 'string') {
+        nodes.push(doc.createTextNode(piece));
+        continue;
+      }
+      if (!Array.isArray(piece) || piece[1] === undefined || !Array.isArray(piece[1])) return null;
+      if (piece[1][0] !== 'math') return null;
+      var math = mathElement(piece[1], 0);
+      if (!math) return null;
+      var wrap = doc.createElement('span');
+      wrap.className = piece[0] === 1 ? 'math math-display' : 'math';
+      wrap.appendChild(math);
+      nodes.push(wrap);
+    }
+    return nodes;
+  }
+
+  function setRich(node, text) {
+    var nodes = richNodes(text);
+    if (!nodes) {
+      node.textContent = text;
+      return;
+    }
+    clear(node);
+    nodes.forEach(function (n) {
+      node.appendChild(n);
+    });
+  }
+
   function applyOpts(node, opts) {
     if (!opts) return;
     if (opts.className) node.className = opts.className;
     if (opts.text !== undefined && opts.text !== null) node.textContent = String(opts.text);
+    if (opts.rich !== undefined && opts.rich !== null) setRich(node, String(opts.rich));
     if (opts.attrs) {
       Object.keys(opts.attrs).forEach(function (key) {
         var value = opts.attrs[key];
@@ -582,16 +689,16 @@
             attrs: { 'aria-hidden': 'true' },
           }),
           el('div', null, [
-            el('h3', { text: str(topic.title) }),
+            el('h3', { rich: str(topic.title) }),
             str(topic.summary).trim()
-              ? el('p', { className: 'topic-summary', text: str(topic.summary) })
+              ? el('p', { className: 'topic-summary', rich: str(topic.summary) })
               : null,
             points.length
               ? el(
                   'ul',
                   { className: 'points', attrs: { 'aria-label': 'Key points' } },
                   points.map(function (p) {
-                    return el('li', { text: str(p) });
+                    return el('li', { rich: str(p) });
                   }),
                 )
               : null,
@@ -607,9 +714,9 @@
         var topicName = d.topicId ? topicTitles[d.topicId] : '';
         dl.appendChild(
           el('div', { className: 'glossary-row' }, [
-            el('dt', { text: str(d.term) }),
+            el('dt', { rich: str(d.term) }),
             el('dd', null, [
-              str(d.definition),
+              el('span', { rich: str(d.definition) }),
               topicName ? el('span', { className: 'glossary-topic', text: topicName }) : null,
             ]),
           ]),
@@ -663,7 +770,7 @@
             ]),
             el('div', { className: 'source-body' }, [
               str(p.extractedText).trim()
-                ? el('pre', { className: 'source-text', text: str(p.extractedText) })
+                ? el('pre', { className: 'source-text', rich: str(p.extractedText) })
                 : el('p', { className: 'source-text', text: 'No text was read from this page.' }),
               unclear.length
                 ? el('p', {
@@ -895,8 +1002,8 @@
         { className: 'print-only' },
         cards.map(function (c) {
           return el('div', { className: 'print-card' }, [
-            el('div', { text: str(c.front) }),
-            el('div', { text: str(c.back) }),
+            el('div', { rich: str(c.front) }),
+            el('div', { rich: str(c.back) }),
           ]);
         }),
       ),
@@ -998,9 +1105,9 @@
       return;
     }
 
-    e.frontText.textContent = str(c.front);
+    setRich(e.frontText, str(c.front));
     e.frontText.className = textSize(c.front);
-    e.backText.textContent = str(c.back);
+    setRich(e.backText, str(c.back));
     e.backText.className = textSize(c.back);
     var status = progress.marks[c.id] || '';
     var statusText = status === 'known' ? 'Known' : status === 'review' ? 'Needs review' : '';
@@ -1133,19 +1240,19 @@
         { className: 'print-only' },
         questions.map(function (q, i) {
           return el('li', { className: 'print-q' }, [
-            el('p', { text: i + 1 + '. ' + str(q.question) }),
+            el('p', null, [i + 1 + '. ', el('span', { rich: str(q.question) })]),
             el(
               'ol',
               null,
               arr(q.choices).map(function (choice, ci) {
                 return el('li', {
                   className: ci === q.answerIndex ? 'answer' : '',
-                  text: str(choice),
+                  rich: str(choice),
                 });
               }),
             ),
             str(q.explanation).trim()
-              ? el('p', { className: 'print-expl', text: str(q.explanation) })
+              ? el('p', { className: 'print-expl', rich: str(q.explanation) })
               : null,
           ]);
         }),
@@ -1173,7 +1280,7 @@
 
     var heading = el('h3', {
       className: 'qz-question',
-      text: str(q.question),
+      rich: str(q.question),
       attrs: { id: 'qz-question', tabindex: '-1' },
     });
 
@@ -1209,7 +1316,7 @@
               text: letter(i),
               attrs: { 'aria-hidden': 'true' },
             }),
-            el('span', { className: 'choice-text', text: str(choice) }),
+            el('span', { className: 'choice-text', rich: str(choice) }),
             state2 ? el('span', { className: 'choice-state', text: state2 }) : null,
           ],
         ),
@@ -1232,7 +1339,7 @@
               '.',
         }),
         str(q.explanation).trim()
-          ? el('p', { className: 'explanation', text: str(q.explanation) })
+          ? el('p', { className: 'explanation', rich: str(q.explanation) })
           : null,
       ]);
       var last = state.index >= state.ids.length - 1;
@@ -1376,7 +1483,7 @@
                 var q = questionById[id];
                 var yours = state.answers[id];
                 return el('li', null, [
-                  el('p', { className: 'missed-q', text: str(q.question) }),
+                  el('p', { className: 'missed-q', rich: str(q.question) }),
                   el('p', { className: 'missed-a' }, [
                     yours === undefined
                       ? el('span', { className: 'bad', text: 'Not answered' })
@@ -1391,7 +1498,7 @@
                     }),
                   ]),
                   str(q.explanation).trim()
-                    ? el('p', { className: 'missed-a', text: str(q.explanation) })
+                    ? el('p', { className: 'missed-a', rich: str(q.explanation) })
                     : null,
                 ]);
               }),

@@ -1,7 +1,10 @@
 import {
   EXPORT_SCHEMA_VERSION,
   LIMITS,
+  repairLatexEscapes,
+  repairMathDelimiters,
   StudyDataSchema,
+  wrapBareLatex,
   type Confidence,
   type Definition,
   type Flashcard,
@@ -45,14 +48,48 @@ export function clip(value: string, max: number): string {
   return cut;
 }
 
+/**
+ * A reader stuck in a loop sometimes emits long runs of combining marks or of consecutive code
+ * points (U+0300, U+0301, U+0302 …) in place of one symbol. Such a run is never real writing:
+ * it becomes "[unclear]".
+ */
+export function dropDegenerateRuns(s: string): string {
+  if (s.length < 24) return s;
+  let out = s.replace(/\p{M}{12,}/gu, '[unclear]');
+  const cps = [...out];
+  let result = '';
+  let i = 0;
+  while (i < cps.length) {
+    let j = i + 1;
+    while (j < cps.length) {
+      const step = cps[j]!.codePointAt(0)! - cps[j - 1]!.codePointAt(0)!;
+      if (step < 1 || step > 8) break; // small gaps: unassigned code points are skipped
+      j++;
+    }
+    // "abcdefghijklmnopqrstuvwxyz" is 26 long: only longer runs (or non-Latin ones) are noise.
+    const run = j - i;
+    if (run >= 30 || (run >= 16 && cps[i]!.codePointAt(0)! > 0x2ff)) {
+      result += '[unclear]';
+      i = j;
+    } else {
+      result += cps[i];
+      i += 1;
+    }
+  }
+  out = result;
+  return out.replace(/(\[unclear\]\s*){2,}/g, '[unclear] ');
+}
+
 /** Trimmed, clipped string ('' for anything that isn't a string or number). */
 function text(v: unknown, max: number, { singleLine = false } = {}): string {
   if (typeof v !== 'string' && typeof v !== 'number') return '';
-  let s = String(v).replace(/\r\n?/g, '\n');
+  // LaTeX whose backslash a JSON escape swallowed (\frac → form feed + "rac") is repaired first.
+  let s = repairMathDelimiters(repairLatexEscapes(String(v).replace(/\r\n?/g, '\n')));
+  s = dropDegenerateRuns(s);
   // eslint-disable-next-line no-control-regex
   s = s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '');
   if (singleLine) s = s.replace(/\s+/g, ' ');
-  return clip(s.trim(), max).trim();
+  return clip(wrapBareLatex(s.trim()), max).trim();
 }
 
 function stringList(v: unknown, maxItems: number, maxLength: number): string[] {

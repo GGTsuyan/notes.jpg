@@ -101,11 +101,11 @@ describe('renderStudyHtml', () => {
     const html = renderStudyHtml(data);
 
     expect(extractData(html)).toEqual(data);
-    // Exactly our two script elements (data + app) and one style element exist.
+    // Exactly our three script elements (data + math + app) and one style element exist.
     const { scriptCount } = inlineSources(html);
-    expect(scriptCount).toBe(2);
-    expect(html.match(/<script/gi)).toHaveLength(2);
-    expect(html.match(/<\/script/gi)).toHaveLength(2);
+    expect(scriptCount).toBe(3);
+    expect(html.match(/<script/gi)).toHaveLength(3);
+    expect(html.match(/<\/script/gi)).toHaveLength(3);
     expect(html.match(/<style/gi)).toHaveLength(1);
     expect(html).not.toContain('window.__pwned=1</script>');
     expect(html).not.toContain('<img src=x');
@@ -174,6 +174,7 @@ describe('renderStudyHtml', () => {
       'APP',
       'CSPMETA',
       'DATA',
+      'MATH',
       'SCHEMA',
       'STYLES',
       'TITLE',

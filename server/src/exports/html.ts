@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { EXPORT_SCHEMA_VERSION, type StudyData } from '@notes-jpg/shared';
+import { buildMathIndex } from './math.js';
 
 /**
  * Offline HTML study guide (D11, D43–D48, D51–D54).
@@ -38,6 +39,11 @@ export const POLYGLOT_HTML_PREFIX = '<!DOCTYPE html><html><head><meta charset="u
 export const HTML_ROOT_ID = 'notesjpg-root';
 /** DOM id of the inert JSON data block (D11). Import (Phase 8) looks for this. */
 export const HTML_DATA_ID = 'notesjpg-data';
+/**
+ * DOM id of the inert JSON block with the pre-rendered math (D94): MathML as allowlisted data,
+ * keyed by the string it belongs to. Not part of the study data; import ignores it.
+ */
+export const HTML_MATH_ID = 'notesjpg-math';
 
 const TEMPLATE_DIR = new URL('./html-template/', import.meta.url);
 
@@ -157,6 +163,7 @@ export function renderStudyHtmlParts(
     TITLE: escapeHtml(data.title),
     STYLES: css,
     DATA: serializeJsonForHtml(data),
+    MATH: serializeJsonForHtml(buildMathIndex(data)),
     APP: js,
   };
   // Single pass: inserted values are never scanned for placeholders again.

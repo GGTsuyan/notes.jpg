@@ -1,5 +1,6 @@
 import { ChevronUp } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { MathText } from '../MathText';
 import { ICON_STROKE } from '../ui';
 import { useEditor } from './editorContext';
 
@@ -97,11 +98,11 @@ export function ItemCard({
           ) : null}
         </span>
         <span className="mt-1.5 line-clamp-2 text-ui leading-snug font-medium text-ink">
-          {shownTitle}
+          <MathText text={shownTitle} />
         </span>
         {preview ? (
           <span className="mt-1 line-clamp-3 text-small leading-snug text-ink-muted">
-            {preview}
+            <MathText text={preview} />
           </span>
         ) : null}
         {meta ? (

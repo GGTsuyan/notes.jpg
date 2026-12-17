@@ -14,7 +14,8 @@ import {
   WidthType,
   type ParagraphChild,
 } from 'docx';
-import type { MindMapNode, StudyData } from '@notes-jpg/shared';
+import { mayContainMath, splitMath, type MindMapNode, type StudyData } from '@notes-jpg/shared';
+import { latexToWordMath } from './omml.js';
 import { readZip } from './zip-read.js';
 import { writeZip } from './zip.js';
 
@@ -22,7 +23,8 @@ import { writeZip } from './zip.js';
  * Editable Word document (Phase 6) built with the `docx` package: genuine OOXML, no templates.
  * Text goes through {@link xmlSafe} so characters XML 1.0 forbids (C0 controls, lone surrogates,
  * U+FFFE/U+FFFF) can never make the document unreadable; everything else (Filipino, CJK, emoji)
- * is kept as-is — Word substitutes fonts itself.
+ * is kept as-is — Word substitutes fonts itself. Math written as `$…$` / `$$…$$` becomes native,
+ * editable Word equations (D94, `omml.ts`); display equations get their own centred paragraph.
  */
 
 /** Removes characters that are not allowed in XML 1.0 documents. */
@@ -50,6 +52,62 @@ function runs(
     .map((line, i) => new TextRun({ text: line, break: i > 0 ? 1 : undefined, ...opts }));
 }
 
+type RunOpts = { bold?: boolean; italics?: boolean; color?: string; size?: number };
+
+/**
+ * Runs with math: inline `$…$` becomes an inline Word equation; a display equation inside a run
+ * list (table cells, bullets) goes on its own line. Text without math gives exactly {@link runs}.
+ */
+function rich(text: string, opts: RunOpts = {}): ParagraphChild[] {
+  if (!mayContainMath(text)) return runs(text, opts);
+  const out: ParagraphChild[] = [];
+  for (const seg of splitMath(xmlSafe(text))) {
+    if (seg.kind === 'text') {
+      if (seg.text) out.push(...runs(seg.text, opts));
+    } else if (!seg.display) out.push(...latexToWordMath(seg.tex, false));
+    else
+      latexToWordMath(seg.tex, true).forEach((m) => {
+        if (out.length) out.push(new TextRun({ text: '', break: 1 }));
+        out.push(m);
+      });
+  }
+  return out;
+}
+
+/**
+ * Paragraphs for a text that may hold display equations: prose stays in paragraphs like
+ * {@link para}, each display equation line becomes its own centred paragraph.
+ */
+function paras(text: string, opts: Parameters<typeof para>[1] = {}): Paragraph[] {
+  if (!mayContainMath(text) || !splitMath(text).some((s) => s.kind === 'math' && s.display))
+    return [para(text, opts)];
+  const out: Paragraph[] = [];
+  let prose = '';
+  const flush = () => {
+    const t = prose.replace(/^\s*\n|\n\s*$/g, '');
+    if (t.trim()) out.push(para(t, { ...opts, after: 60 }));
+    prose = '';
+  };
+  for (const seg of splitMath(text)) {
+    if (seg.kind === 'text') prose += seg.text;
+    else if (!seg.display) prose += seg.raw;
+    else {
+      flush();
+      for (const m of latexToWordMath(seg.tex, true)) {
+        out.push(
+          new Paragraph({
+            children: [m],
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 60 },
+          }),
+        );
+      }
+    }
+  }
+  flush();
+  return out;
+}
+
 function para(
   text: string,
   opts: {
@@ -63,7 +121,7 @@ function para(
 ) {
   const { indent, after = 120, ...run } = opts;
   return new Paragraph({
-    children: runs(text, run),
+    children: rich(text, run),
     spacing: { after },
     ...(indent ? { indent: { left: indent } } : {}),
   });
@@ -75,7 +133,7 @@ function heading(
   pageBreakBefore = false,
 ) {
   return new Paragraph({
-    children: runs(text),
+    children: rich(text),
     heading: level,
     pageBreakBefore,
     spacing: { before: 240, after: 120 },
@@ -84,7 +142,7 @@ function heading(
 
 function bullet(text: string | ParagraphChild[], level = 0) {
   return new Paragraph({
-    children: typeof text === 'string' ? runs(text) : text,
+    children: typeof text === 'string' ? rich(text) : text,
     bullet: { level },
     spacing: { after: 60 },
   });
@@ -105,7 +163,7 @@ function cell(text: string, opts: { bold?: boolean; width: number; shade?: boole
     width: { size: opts.width, type: WidthType.PERCENTAGE },
     margins: { top: 60, bottom: 60, left: 100, right: 100 },
     ...(opts.shade ? { shading: { fill: 'F2F1ED', type: 'clear', color: 'auto' } } : {}),
-    children: [new Paragraph({ children: runs(text, { bold: opts.bold }) })],
+    children: [new Paragraph({ children: rich(text, { bold: opts.bold }) })],
   });
 }
 
@@ -181,7 +239,7 @@ function buildChildren(data: StudyData): Array<Paragraph | Table> {
     c.push(heading('Topics', HeadingLevel.HEADING_1));
     data.topics.forEach((t, i) => {
       c.push(heading(`${i + 1}. ${t.title}`, HeadingLevel.HEADING_2));
-      if (t.summary.trim()) c.push(para(t.summary));
+      if (t.summary.trim()) c.push(...paras(t.summary));
       for (const k of t.keyPoints) c.push(bullet(k));
     });
   }
@@ -231,7 +289,7 @@ function buildChildren(data: StudyData): Array<Paragraph | Table> {
           after: 40,
         }),
       );
-      if (q.explanation.trim()) c.push(para(q.explanation, { indent: 360, color: MUTED }));
+      if (q.explanation.trim()) c.push(...paras(q.explanation, { indent: 360, color: MUTED }));
     });
   }
 
@@ -243,7 +301,7 @@ function buildChildren(data: StudyData): Array<Paragraph | Table> {
       c.push(heading(`Page ${i + 1} · ${p.sourceName}`, HeadingLevel.HEADING_3));
       for (const seg of p.unclearSegments)
         c.push(para(`Unclear: ${seg}`, { italics: true, color: MUTED }));
-      c.push(para(p.extractedText, { size: 20 }));
+      c.push(...paras(p.extractedText, { size: 20 }));
     });
   }
   return c;

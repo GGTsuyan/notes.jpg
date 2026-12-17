@@ -1,6 +1,7 @@
 import type { Topic } from '@notes-jpg/shared';
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { MathPreview } from '../MathText';
 import { ICON_STROKE } from '../ui';
 import { useEditor } from './editorContext';
 
@@ -104,6 +105,7 @@ export function TextField({
           }}
         />
       )}
+      {variant === 'line' ? <MathPreview text={value} id={`${id}-math`} /> : null}
       {showError ? (
         <p id={errorId} className="mt-1 text-small text-danger">
           {errorName ?? label} can’t be empty.

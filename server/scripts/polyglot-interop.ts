@@ -253,7 +253,7 @@ async function exerciseGuide(page: Page, run: GuideRun, url: string, shot: strin
     () =>
       Array.from(document.body.children).filter(
         (el) =>
-          !/^(notesjpg-root|notesjpg-style|notesjpg-data|notesjpg-app)$/.test(el.id) &&
+          !/^(notesjpg-root|notesjpg-style|notesjpg-data|notesjpg-math|notesjpg-app)$/.test(el.id) &&
           !/^(META|TITLE)$/.test(el.tagName),
       ).length,
   );

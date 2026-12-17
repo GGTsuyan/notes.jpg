@@ -1448,3 +1448,23 @@ button {
     margin-top: 32px;
   }
 }
+
+/* Math (D94): native MathML pre-rendered by the server; no web fonts, the system math font. */
+.math math {
+  font-family: 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', 'Noto Sans Math', math;
+  font-size: 1.05em;
+}
+.math-display {
+  display: block;
+  margin: 0.35em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+}
+/* temml spaces matrix columns with inline styles, which the CSP drops: same spacing here. */
+.math mtd {
+  padding: 0.15em 0.5em;
+}
+.source-text .math-display {
+  margin: 0.3em 0;
+}

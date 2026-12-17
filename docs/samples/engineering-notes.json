@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "title": "Statics and Stoichiometry — Problem Set",
+  "subject": "Engineering Mechanics / Chemistry",
+  "language": [
+    "en",
+    "fil"
+  ],
+  "createdAt": "2026-12-15T08:00:00.000Z",
+  "updatedAt": "2026-12-15T09:30:00.000Z",
+  "pages": [
+    {
+      "id": "p1",
+      "sourceName": "statics.jpg",
+      "confidence": "high",
+      "unclearSegments": [],
+      "extractedText": "Statics / Dynamics — Problem 3\nA 12 kg box slides down a $30^{\\circ}$ incline, $\\mu_k = 0.25$. Find a.\nGiven: $m = 12\\ \\mathrm{kg}$, $\\theta = 30^{\\circ}$, $g = 9.81\\ \\mathrm{m/s^2}$\nRequired: acceleration $a$\nSolution:\n$$\\Sigma F_x = ma$$\n$$mg\\sin\\theta - \\mu_k mg\\cos\\theta = ma$$\n$$a = g(\\sin\\theta - \\mu_k\\cos\\theta)$$\n$$a = 9.81(0.5 - 0.25(0.866))$$\nAnswer: $a = 2.78\\ \\mathrm{m/s^2}$\n\nProblem 4 — wave speed\n$$v = \\frac{\\lambda}{T} = \\sqrt{\\frac{F_T}{\\mu}}$$\n$$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$\nMoment: $M = F \\cdot d = 9\\ \\mathrm{kN \\cdot m}$\nPrice of the kit: \\$5 (₱280), not math."
+    },
+    {
+      "id": "p2",
+      "sourceName": "chem-calc.jpg",
+      "confidence": "high",
+      "unclearSegments": [],
+      "extractedText": "Chem 2 — Stoichiometry\n$$\\mathrm{2H_2 + O_2 \\rightarrow 2H_2O}$$\n$$\\mathrm{N_2 + 3H_2 \\rightleftharpoons 2NH_3}$$\n$\\mathrm{H_2SO_4 \\rightarrow 2H^+ + SO_4^{2-}}$\nCalc 1:\n$$\\int_0^2 3x^2\\,dx = \\left[x^3\\right]_0^2 = 8$$\n$$\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1$$\n$$\\sum_{k=1}^{n} k = \\frac{n(n+1)}{2}$$\n$$A = \\begin{bmatrix} 1 & 2 \\\\ 3 & 4 \\end{bmatrix},\\ \\det A = -2$$\nVector: $\\vec{F} = 3\\hat{i} + 4\\hat{j}$, $|\\vec{F}| = 5\\ \\mathrm{N}$\nAng derivative ay slope ng tangent line."
+    }
+  ],
+  "topics": [
+    {
+      "id": "t1",
+      "title": "Friction on an incline",
+      "summary": "A box on an incline accelerates at $a = g(\\sin\\theta - \\mu_k\\cos\\theta)$. With the values in the notes:\n$$a = 9.81(0.5 - 0.25(0.866)) = 2.78\\ \\mathrm{m/s^2}$$",
+      "keyPoints": [
+        "$\\Sigma F_x = ma$ along the incline",
+        "Wave speed: $v = \\sqrt{\\frac{F_T}{\\mu}}$",
+        "Moment $M = F \\cdot d$ in $\\mathrm{kN \\cdot m}$"
+      ]
+    },
+    {
+      "id": "t2",
+      "title": "Stoichiometry",
+      "summary": "Moles from mass: $n = \\frac{m}{M} = \\frac{49\\ \\mathrm{g}}{98\\ \\mathrm{g/mol}} = 0.5\\ \\mathrm{mol}$ of $\\mathrm{H_2SO_4}$.",
+      "keyPoints": [
+        "Equilibrium: $\\mathrm{N_2 + 3H_2 \\rightleftharpoons 2NH_3}$",
+        "Ang mole ay unit ng dami ng substance."
+      ]
+    }
+  ],
+  "definitions": [
+    {
+      "id": "d1",
+      "term": "Kinetic friction coefficient $\\mu_k$",
+      "definition": "Ratio $\\mu_k = \\frac{f_k}{N}$ between friction and normal force.",
+      "topicId": "t1"
+    },
+    {
+      "id": "d2",
+      "term": "Mole",
+      "definition": "Ang mole ay unit ng dami ng substance (Taglish note, no math).",
+      "topicId": "t2"
+    }
+  ],
+  "flashcards": [
+    {
+      "id": "f1",
+      "front": "Acceleration of a box sliding down an incline with friction?",
+      "back": "$a = g(\\sin\\theta - \\mu_k\\cos\\theta)$",
+      "topicId": "t1"
+    },
+    {
+      "id": "f2",
+      "front": "Quadratic formula?",
+      "back": "$$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$",
+      "topicId": "t1"
+    },
+    {
+      "id": "f3",
+      "front": "Dissociation of $\\mathrm{H_2SO_4}$?",
+      "back": "$\\mathrm{H_2SO_4 \\rightarrow 2H^+ + SO_4^{2-}}$",
+      "topicId": "t2"
+    },
+    {
+      "id": "f4",
+      "front": "What is a mole?",
+      "back": "Ang mole ay unit ng dami ng substance.",
+      "topicId": "t2"
+    }
+  ],
+  "quiz": [
+    {
+      "id": "q1",
+      "question": "What is $\\int_0^2 3x^2\\,dx$?",
+      "choices": [
+        "$4$",
+        "$8$",
+        "$12$",
+        "$\\frac{8}{3}$"
+      ],
+      "answerIndex": 1,
+      "explanation": "From the notes: $\\left[x^3\\right]_0^2 = 8$.",
+      "topicId": "t2"
+    },
+    {
+      "id": "q2",
+      "question": "Which arrow shows equilibrium?",
+      "choices": [
+        "$\\rightarrow$",
+        "$\\rightleftharpoons$",
+        "$\\leftarrow$",
+        "$\\uparrow$"
+      ],
+      "answerIndex": 1,
+      "explanation": "The notes write $\\mathrm{N_2 + 3H_2 \\rightleftharpoons 2NH_3}$.",
+      "topicId": "t2"
+    }
+  ],
+  "mindMap": {
+    "id": "m0",
+    "label": "Problem set",
+    "children": [
+      {
+        "id": "m1",
+        "label": "Statics",
+        "children": [
+          {
+            "id": "m3",
+            "label": "Incline friction",
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "m2",
+        "label": "Chemistry",
+        "children": []
+      }
+    ]
+  },
+  "warnings": []
+}

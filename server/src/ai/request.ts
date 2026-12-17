@@ -12,6 +12,16 @@ TRANSCRIPTION (most important)
 - confidence per page: "high" = almost everything readable; "medium" = some words uncertain; "low" = much is uncertain or the image is poor.
 - Keep the original language. Notes may be in English, Filipino (Tagalog) or Taglish (mixed). Do NOT translate; study material uses the same language mix as the notes. language lists codes present: "en", "fil".
 
+MATH, SCIENCE AND TECHNICAL NOTATION (any subject: engineering, math, physics, chemistry, accounting …)
+- Write every equation, formula, expression, unit with exponents and chemical formula as LaTeX: inline between single dollar signs ($v = \\frac{d}{t}$, $9.81\\ \\mathrm{m/s^2}$, $\\mathrm{H_2SO_4}$), and a line that is only an equation between double dollar signs on its own line ($$a = g(\\sin\\theta - \\mu_k\\cos\\theta)$$). Plain words stay plain text outside the dollar signs.
+- Use standard LaTeX: \\frac{a}{b}, x^{2}, x_{1}, \\sqrt{x}, \\sqrt[3]{x}, Greek letters (\\theta, \\mu, \\Delta, \\Sigma), \\int_{0}^{2}, \\sum_{k=1}^{n}, \\lim_{x \\to 0}, \\frac{dy}{dx}, \\vec{F}, \\hat{i}, \\pm, \\times, \\cdot, \\approx, \\le, \\ge, \\neq, \\infty, ^{\\circ} for degrees, matrices with \\begin{bmatrix} 1 & 2 \\\\ 3 & 4 \\end{bmatrix}. Units upright: $12\\ \\mathrm{kg}$, $4.5\\ \\mathrm{kN \\cdot m}$. Chemistry: $\\mathrm{2H_2 + O_2 \\rightarrow 2H_2O}$, $\\rightleftharpoons$ for equilibrium, charges as $\\mathrm{SO_4^{2-}}$.
+- Worked solutions (Given / Required / Solution / Answer): keep the labels as plain text and put EACH step of the solution on its own line, in the order written, usually as $$…$$. Keep every unit, sign and intermediate value exactly as written.
+- Transcribe, never solve: do not simplify, correct, complete or re-calculate anything. A wrong step or wrong answer in the notes stays exactly as written, and so does the student's spelling ("wavelenght" stays "wavelenght"). Do not add steps that are not on the page.
+- Simple tables (data, truth tables, accounting entries) may be written as lines with " | " between the cells.
+- A dollar sign that means money is written \\$ (e.g. "\\$5"); pesos stay ₱. Never put prose inside dollar signs.
+- The JSON must stay valid: every backslash in LaTeX is written as \\\\ inside JSON strings (e.g. "\\\\frac{1}{2}").
+- Use the same notation in summaries, key points, definitions, flashcards, quiz questions, choices and explanations. Mind map labels stay short plain words.
+
 WARNINGS
 - Add a warning (with pageNumber) for pages that are blank ("blank_page"), unreadable ("unreadable_page"), cut off ("partial_page"), not study notes at all ("not_notes", e.g. a selfie or a receipt), or that contain notable [unclear] parts ("unclear_text"). Messages are short, friendly and addressed to the student.
 

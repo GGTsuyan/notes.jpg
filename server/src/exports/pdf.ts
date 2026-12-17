@@ -1,7 +1,15 @@
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import * as fontkit from 'fontkit';
 import PDFDocument from 'pdfkit';
-import type { MindMapNode, StudyData } from '@notes-jpg/shared';
+import {
+  latexToUnicode,
+  mathToPlainText,
+  mayContainMath,
+  splitMath,
+  type MindMapNode,
+  type StudyData,
+} from '@notes-jpg/shared';
 import { documentLang } from './html.js';
 
 /**
@@ -16,6 +24,12 @@ import { documentLang } from './html.js';
  * it has no glyph for are handled by {@link pdfSafeText}: emoji and their joiners/selectors are
  * dropped, anything else (e.g. CJK) becomes "?". The first page then says so; the HTML guide and
  * study-data.json keep the original text.
+ *
+ * Math (D94): LaTeX between `$…$`/`$$…$$` is turned into readable Unicode (½, x², √, ∫, H₂SO₄,
+ * ⇌) with {@link mathToPlainText}; display equations are set on their own indented lines. Symbols
+ * Inter has no glyph for (⇌ ∈ ∠ ∴ …) are drawn with Noto Sans Math (SIL OFL 1.1, from
+ * `@fontsource/noto-sans-math`), also embedded as a subset. Text without such symbols is drawn
+ * exactly as before (one run, one face).
  */
 
 const FONT_DIR = new URL('../../assets/fonts/', import.meta.url);
@@ -24,9 +38,15 @@ interface FontSet {
   regular: Buffer;
   semibold: Buffer;
   italic: Buffer;
-  /** True when every face (regular, semibold, italic) has a glyph for the code point. */
+  /** Noto Sans Math: fallback face for math symbols Inter doesn't have. */
+  math: Buffer;
+  /** True when every Inter face (regular, semibold, italic) has a glyph for the code point. */
+  inter: (codePoint: number) => boolean;
+  /** True when the code point can be drawn: by Inter, or else by the math face. */
   has: (codePoint: number) => boolean;
 }
+
+const MATH_FONT = '@fontsource/noto-sans-math/files/noto-sans-math-latin-400-normal.woff';
 
 let cachedFonts: FontSet | null = null;
 
@@ -37,22 +57,36 @@ export function loadPdfFonts(): FontSet {
   const regular = read('Inter-Regular.ttf');
   const semibold = read('Inter-SemiBold.ttf');
   const italic = read('Inter-Italic.ttf');
-  const faces = [regular, semibold, italic].map((buf) => {
+  const math = readFileSync(createRequire(import.meta.url).resolve(MATH_FONT));
+  const [mathFace, ...faces] = [math, regular, semibold, italic].map((buf) => {
     const font = fontkit.create(buf);
     if (!('hasGlyphForCodePoint' in font))
       throw new Error('Expected a single font, not a collection');
     return font;
   });
   const coverage = new Map<number, boolean>();
+  const inter = (cp: number) => {
+    let ok = coverage.get(cp);
+    if (ok === undefined) {
+      ok = faces.every((f) => f!.hasGlyphForCodePoint(cp));
+      coverage.set(cp, ok);
+    }
+    return ok;
+  };
+  const mathCoverage = new Map<number, boolean>();
   cachedFonts = {
     regular,
     semibold,
     italic,
+    math,
+    inter,
     has: (cp) => {
-      let ok = coverage.get(cp);
+      if (inter(cp)) return true;
+      let ok = mathCoverage.get(cp);
       if (ok === undefined) {
-        ok = faces.every((f) => f.hasGlyphForCodePoint(cp));
-        coverage.set(cp, ok);
+        // Space-like and control characters are never routed to the math face.
+        ok = cp > 0x20 && mathFace!.hasGlyphForCodePoint(cp);
+        mathCoverage.set(cp, ok);
       }
       return ok;
     },
@@ -120,6 +154,52 @@ export const LOST_NOTICE =
   'Some characters (such as emoji or non-Latin scripts) can’t be shown in this PDF and were left out or shown as “?”. The study guide (.html) and study-data.json keep the original text.';
 
 type Face = 'regular' | 'semibold' | 'italic';
+const COMBINING_MARK = /^\p{M}$/u;
+
+/**
+ * Splits drawable text into runs: the given face, or 'math' for characters only Noto Sans Math
+ * has. Combining marks stay with the run of the character they follow.
+ */
+export function fontRuns(
+  text: string,
+  face: Face,
+  inter: (cp: number) => boolean,
+): Array<{ face: Face | 'math'; text: string }> {
+  const runs: Array<{ face: Face | 'math'; text: string }> = [];
+  const chars = [...text];
+  chars.forEach((ch, i) => {
+    const cp = ch.codePointAt(0)!;
+    let f: Face | 'math' = ch === '\n' || ch === ' ' || inter(cp) ? face : 'math';
+    // A letter carrying a mark only the math face has (F⃗) is drawn in that face too, so the
+    // mark is positioned over it.
+    const next = chars[i + 1];
+    if (f === face && next && COMBINING_MARK.test(next) && !inter(next.codePointAt(0)!) && ch !== '\n' && ch !== ' ')
+      f = 'math';
+    const last = runs[runs.length - 1];
+    if (last && last.face === f) last.text += ch;
+    else runs.push({ face: f, text: ch });
+  });
+  return runs;
+}
+
+/** A paragraph split into prose and display-equation blocks (inline math already converted). */
+export function mathBlocks(text: string): Array<{ display: boolean; text: string }> {
+  if (!mayContainMath(text)) return [{ display: false, text }];
+  const out: Array<{ display: boolean; text: string }> = [];
+  let prose = '';
+  for (const seg of splitMath(text)) {
+    if (seg.kind === 'text') prose += seg.text;
+    else if (!seg.display) prose += latexToUnicode(seg.tex);
+    else {
+      if (prose.trim())
+        out.push({ display: false, text: prose.replace(/^[ \t]*\n/, '').replace(/\s+$/, '') });
+      prose = '';
+      out.push({ display: true, text: latexToUnicode(seg.tex, { display: true }) });
+    }
+  }
+  if (prose.trim()) out.push({ display: false, text: prose.replace(/^[ \t]*\n/, '') });
+  return out.length ? out : [{ display: false, text: '' }];
+}
 
 export interface PdfOptions {
   /** FlateDecode content/font streams (default true). Phase 7 may retry without it. */
@@ -156,10 +236,30 @@ class Reviewer {
     this.fonts = fonts;
   }
 
+  /** Math → readable Unicode, then only drawable characters (see {@link pdfSafeText}). */
   clean(text: string): string {
-    const safe = pdfSafeText(text, this.fonts.has);
+    const safe = pdfSafeText(mathToPlainText(text), this.fonts.has);
     this.lost += safe.lost;
     return safe.text;
+  }
+
+  /**
+   * `doc.text` for already-cleaned text. Text Inter can draw entirely goes out as one call (as
+   * before); otherwise the math-only characters are drawn with the math face in a chain of
+   * `continued` calls, so wrapping still works across the runs.
+   */
+  text(clean: string, face: Face, x: number, y: number, opts: PDFKit.Mixins.TextOptions): void {
+    const runs = fontRuns(clean, face, this.fonts.inter);
+    if (runs.length <= 1) {
+      this.doc.font(face).text(clean, x, y, opts);
+      return;
+    }
+    runs.forEach((run, i) => {
+      this.doc.font(run.face);
+      const last = i === runs.length - 1;
+      if (i === 0) this.doc.text(run.text, x, y, { ...opts, continued: !last });
+      else this.doc.text(run.text, { continued: !last });
+    });
   }
 
   style(face: Face, size: number, color = INK): this {
@@ -182,13 +282,25 @@ class Reviewer {
     opts: { face?: Face; size?: number; color?: string; indent?: number; gap?: number } = {},
   ): void {
     const { face = 'regular', size = 10.5, color = INK, indent = 0, gap = 4 } = opts;
-    const clean = this.clean(text);
-    if (!clean.trim()) return;
-    this.style(face, size, color);
-    this.doc.text(clean, MARGIN.left + indent, this.doc.y, {
-      width: CONTENT_WIDTH - indent,
-      lineGap: size * 0.28,
+    const blocks = mayContainMath(text) ? mathBlocks(text) : [{ display: false, text }];
+    let drawn = false;
+    blocks.forEach((block) => {
+      const safe = pdfSafeText(block.text, this.fonts.has);
+      this.lost += safe.lost;
+      const clean = safe.text;
+      if (!clean.trim()) return;
+      // Display equations: their own lines, indented, a little air around them.
+      const extra = block.display ? 18 : 0;
+      if (block.display && drawn) this.doc.y += size * 0.25;
+      this.style(face, size, color);
+      this.text(clean, face, MARGIN.left + indent + extra, this.doc.y, {
+        width: CONTENT_WIDTH - indent - extra,
+        lineGap: size * 0.28,
+      });
+      if (block.display) this.doc.y += size * 0.25;
+      drawn = true;
     });
+    if (!drawn) return;
     this.doc.y += gap;
   }
 
@@ -205,7 +317,7 @@ class Reviewer {
     this.style('regular', size, MUTED);
     this.doc.text(mark, MARGIN.left + indent, y, { width: hang, lineBreak: false });
     this.style(face, size);
-    this.doc.text(clean, MARGIN.left + indent + hang, y, { width, lineGap: size * 0.28 });
+    this.text(clean, face, MARGIN.left + indent + hang, y, { width, lineGap: size * 0.28 });
     this.doc.y += 3;
   }
 
@@ -264,7 +376,7 @@ export function countLostCharacters(data: StudyData, has: (cp: number) => boolea
   const stack: unknown[] = [data];
   while (stack.length > 0) {
     const v = stack.pop();
-    if (typeof v === 'string') lost += pdfSafeText(v, has).lost;
+    if (typeof v === 'string') lost += pdfSafeText(mathToPlainText(v), has).lost;
     else if (Array.isArray(v)) stack.push(...v);
     else if (v && typeof v === 'object') stack.push(...Object.values(v));
   }
@@ -367,8 +479,8 @@ function writeFlashcards(r: Reviewer, data: StudyData): void {
     r.style('regular', size, SUBTLE);
     doc.text(String(i + 1), MARGIN.left, y, { width: numW - 4, lineBreak: false });
     r.style('regular', size);
-    doc.text(front, xQ, y, opts);
-    doc.text(back, xA, y, opts);
+    r.text(front, 'regular', xQ, y, opts);
+    r.text(back, 'regular', xA, y, opts);
     doc.y = y + h + 6;
     doc
       .moveTo(MARGIN.left, doc.y)
@@ -549,7 +661,8 @@ export async function renderPdf(data: StudyData, options: PdfOptions = {}): Prom
   doc.registerFont('regular', fonts.regular);
   doc.registerFont('semibold', fonts.semibold);
   doc.registerFont('italic', fonts.italic);
-  applyFastLayout(doc, ['regular', 'semibold', 'italic']);
+  doc.registerFont('math', fonts.math);
+  applyFastLayout(doc, ['regular', 'semibold', 'italic', 'math']);
 
   const r = new Reviewer(doc, fonts);
   writeHeader(r, data, countLostCharacters(data, fonts.has));
