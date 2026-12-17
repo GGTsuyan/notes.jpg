@@ -40,10 +40,10 @@ export function Layout() {
       <main className="mx-auto flex w-full max-w-page flex-1 flex-col px-5 sm:px-8">
         <Outlet />
       </main>
-      {pathname === '/about' ? null : (
+      {pathname === '/about' || pathname.startsWith('/about/') ? null : (
         <footer className="mx-auto flex w-full max-w-page items-center px-5 pt-2 pb-6 sm:px-8">
           <Link to="/about" className="link">
-            Privacy and limits
+            About
           </Link>
         </footer>
       )}

@@ -77,7 +77,7 @@ are the only brand elements. Handwriting is not a visual theme: the product acce
   `sunken` fill; done = muted; todo = subtle. Done steps that can still be opened (Preview needs files,
   Review/Export need study data) are links. Phones keep only the current label (others are screen-reader
   text), so the row never wraps or overflows at 375px.
-- **Footer**: "Privacy and limits" link on every page.
+- **Footer**: "About" link on every page.
 - **Primary action bar** (Preview "Process notes", Review "Continue to export", Export "Generate" + file
   name): fixed to the bottom, solid `paper`, hairline above, safe-area padding. No bottom tab bar (see
   MASTER.md). Secondary navigation is inline ("Add pages", "Back to review").
@@ -91,7 +91,7 @@ are the only brand elements. Handwriting is not a visual theme: the product acce
 | `/review` | 64rem (rail 11rem + content). Document title as a quiet input, subject and mono meta line, notice(s), a sticky left section rail (pill row on phones), two/three-column card grid; an opened card spans the row and holds the editor. Sticky bar: save note or empty-field warning with Show, Continue to export. Undo toast above the bar. |
 | `/export` | 42rem. Recommended `notes.jpg` row in an ink-bordered panel, other formats as a divided radio list with a mono extension column, issues notice with links back to the fields, rename help in a notice (per-device steps), sticky bar with file name and Generate. |
 | `/add-pages` | 42rem. Same upload area; selected files in a divided panel; progress panel while reading. |
-| `/about`, `*` | Reading column (42rem); 404 centred. |
+| `/about`, `/about/privacy`, `/about/maker`, `*` | Reading column (42rem); 404 centred. |
 
 ## Component specs
 

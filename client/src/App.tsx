@@ -18,6 +18,8 @@ export function App() {
         <Route path="add-pages" element={<AddPagesPage />} />
         <Route path="export" element={<ExportPage />} />
         <Route path="about" element={<AboutPage />} />
+        <Route path="about/privacy" element={<AboutPage tab="privacy" />} />
+        <Route path="about/maker" element={<AboutPage tab="maker" />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
