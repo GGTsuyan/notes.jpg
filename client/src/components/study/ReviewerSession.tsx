@@ -296,7 +296,7 @@ export function ReviewerSession({
       </ol>
 
       <details className="group mt-4 text-small">
-        <summary className="inline-flex min-h-11 cursor-pointer items-center text-ink-muted select-none hover:text-ink sm:min-h-0">
+        <summary className="cursor-pointer py-2.5 text-ink-muted select-none hover:text-ink sm:py-0">
           All topics
         </summary>
         <ol className="mt-2 divide-y divide-line border-y border-line">
@@ -409,7 +409,7 @@ export function ReviewerSession({
 
         <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-small text-ink-muted">
           {current.cards + current.questions > 0 ? (
-            <p className="flex flex-wrap gap-x-3 gap-y-1">
+            <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <span>Practise this topic:</span>
               <PractiseLinks topic={current} />
             </p>
