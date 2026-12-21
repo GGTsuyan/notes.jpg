@@ -1,0 +1,130 @@
+{
+ "scroll:r-summary": 0,
+ "tab-definitions": {
+  "x": 155.1875,
+  "y": 285.21875,
+  "width": 121.28125,
+  "height": 44
+ },
+ "scroll:r-defs": 0,
+ "def1card": {
+  "x": 47,
+  "y": 415.640625,
+  "width": 312,
+  "height": 35.75
+ },
+ "scroll:r-def-open": 0,
+ "def1field": {
+  "x": 287,
+  "y": 467.015625,
+  "width": 420,
+  "height": 65.75
+ },
+ "scroll:r-type-00": 0,
+ "typeCount": 19,
+ "tab-flashcards": {
+  "x": 284.703125,
+  "y": 285.21875,
+  "width": 122.984375,
+  "height": 44
+ },
+ "scroll:r-cards": 0,
+ "tab-quiz": {
+  "x": 415.75,
+  "y": 285.21875,
+  "width": 78.765625,
+  "height": 44
+ },
+ "scroll:r-quiz": 0,
+ "tab-mindmap": {
+  "x": 501.390625,
+  "y": 285.21875,
+  "width": 102.4375,
+  "height": 44
+ },
+ "scroll:r-mind": 0,
+ "btn-explore": {
+  "x": 128.5,
+  "y": 357.21875,
+  "width": 100.40625,
+  "height": 36
+ },
+ "scroll:r-mind-map": 0,
+ "scroll:r-mind-scroll": 330,
+ "scroll:r-mind-unscroll": 0,
+ "btn-study-scrolled": {
+  "x": 465.78125,
+  "y": 626,
+  "width": 82.8125,
+  "height": 44
+ },
+ "btn-study": {
+  "x": 465.78125,
+  "y": 626,
+  "width": 82.8125,
+  "height": 44
+ },
+ "scroll:h-before": 0,
+ "btn-due": {
+  "x": 32,
+  "y": 313.234375,
+  "width": 175.25,
+  "height": 44
+ },
+ "dueLabel": "Study due cards (2)",
+ "scroll:f-q1": 0,
+ "btn-flip": {
+  "x": 44,
+  "y": 626.34375,
+  "width": 672,
+  "height": 44
+ },
+ "scroll:f-a1": 0,
+ "btn-know": {
+  "x": 386,
+  "y": 626.34375,
+  "width": 330,
+  "height": 44
+ },
+ "scroll:f-q2": 0,
+ "cardLabel2": "Card 2 of 2",
+ "btn-back1": {
+  "x": 42,
+  "y": 88,
+  "width": 102.796875,
+  "height": 36
+ },
+ "scroll:h-mid": 0,
+ "btn-quiz": {
+  "x": 32,
+  "y": 536.625,
+  "width": 155.71875,
+  "height": 44
+ },
+ "scroll:q-1": 0,
+ "opt-b": {
+  "x": 44,
+  "y": 396.53125,
+  "width": 672,
+  "height": 51.59375
+ },
+ "scroll:q-1-sel": 0,
+ "btn-check": {
+  "x": 44,
+  "y": 587.3125,
+  "width": 141.21875,
+  "height": 44
+ },
+ "scroll:q-1-fb": 0,
+ "scroll:q-1-fb-full": 0,
+ "scroll:q-fb-scroll": 70,
+ "btn-back2": {
+  "x": 42,
+  "y": 18,
+  "width": 102.796875,
+  "height": 36
+ },
+ "scroll:h-after": 70,
+ "scroll:h-after-full": 70,
+ "scroll:h-scroll": 380
+}

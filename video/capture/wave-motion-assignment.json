@@ -1,0 +1,188 @@
+{
+  "schemaVersion": 1,
+  "title": "Wave Motion Assignment",
+  "subject": "Physics",
+  "language": [
+    "en"
+  ],
+  "createdAt": "2026-12-15T09:00:00.000Z",
+  "updatedAt": "2026-12-15T09:00:00.000Z",
+  "pages": [
+    {
+      "id": "p1",
+      "sourceName": "notes.jpg",
+      "extractedText": "Wave Motion Assignment\n\nTransverse Waves\n1.) A student shakes one end of a rope up and down, creating a transverse wave that travels along the rope. If the wave has a frequency of 5 Hz and a wavelength of 2 m, calculate the wave speed.\nv = fλ\nwhere: v = wave speed (m/s), f = frequency (Hz), λ = wavelength (m)\nv = (5 Hz)(2 m)\nv = 10 m/s\n\n2.) A wave travels through a stretched string with a speed of 20 m/s and a wavelength of 4 m. Determine the frequency of the wave.\nf = v / λ\nf = 20 / 4\nf = 5 Hz\n\nLongitudinal Waves\n1.) A sound wave travelling through air has a frequency of 256 Hz and a wavelength of 1.35 m. Calculate the speed of sound.\nv = fλ\nv = (256 Hz)(1.35 m)\nv = 345.6 m/s",
+      "confidence": "medium",
+      "unclearSegments": []
+    }
+  ],
+  "topics": [
+    {
+      "id": "t1",
+      "title": "Transverse Waves",
+      "summary": "Transverse waves involve particle motion perpendicular to wave propagation. The speed of a wave can be calculated using the wave equation relating speed, frequency, and wavelength.",
+      "keyPoints": [
+        "Wave speed formula is v = fλ",
+        "Wave speed is measured in m/s, frequency in Hz, and wavelength in meters",
+        "Frequency can be calculated as f = v / λ"
+      ]
+    },
+    {
+      "id": "t2",
+      "title": "Longitudinal Waves",
+      "summary": "Longitudinal waves, such as sound waves, travel through mediums like air or water. The speed of sound depends on the medium it travels through.",
+      "keyPoints": [
+        "Sound waves can be calculated using the wave equation v = fλ",
+        "Wavelength in different mediums can be found using λ = v / f"
+      ]
+    },
+    {
+      "id": "t3",
+      "title": "Surface Waves",
+      "summary": "Surface waves occur on bodies of water such as lakes or oceans. Frequency can also be determined by counting oscillations over a given time period.",
+      "keyPoints": [
+        "Water wave speed is calculated using v = fλ",
+        "Frequency can be calculated as the number of oscillations divided by the time taken"
+      ]
+    }
+  ],
+  "definitions": [
+    {
+      "id": "d1",
+      "term": "Wave speed (v)",
+      "definition": "How fast a wave travels, measured in meters per second (m/s)."
+    },
+    {
+      "id": "d2",
+      "term": "Frequency (f)",
+      "definition": "The number of waves per second, measured in hertz (Hz)."
+    },
+    {
+      "id": "d3",
+      "term": "Wavelength (λ)",
+      "definition": "The length of one complete wave, measured in meters (m)."
+    }
+  ],
+  "flashcards": [
+    {
+      "id": "f2",
+      "front": "How do you find the frequency of a wave?",
+      "back": "f = v / λ",
+      "topicId": "t1"
+    },
+    {
+      "id": "f3",
+      "front": "How do you find the wavelength of a wave?",
+      "back": "λ = v / f",
+      "topicId": "t2"
+    },
+    {
+      "id": "f1",
+      "front": "What is the formula for wave speed?",
+      "back": "v = fλ",
+      "topicId": "t1"
+    },
+    {
+      "id": "f4",
+      "front": "What unit is frequency measured in?",
+      "back": "Hertz (Hz)",
+      "topicId": "t1"
+    }
+  ],
+  "quiz": [
+    {
+      "id": "q1",
+      "question": "What is the formula for wave speed?",
+      "choices": [
+        "v = f / λ",
+        "v = fλ",
+        "v = λ / f",
+        "v = f + λ"
+      ],
+      "answerIndex": 1,
+      "explanation": "The notes state that wave speed is calculated as v = fλ.",
+      "topicId": "t1"
+    },
+    {
+      "id": "q2",
+      "question": "A wave has a speed of 20 m/s and a wavelength of 4 m. What is its frequency?",
+      "choices": [
+        "80 Hz",
+        "5 Hz",
+        "0.2 Hz",
+        "24 Hz"
+      ],
+      "answerIndex": 1,
+      "explanation": "Using f = v / λ, f = 20 / 4 = 5 Hz.",
+      "topicId": "t1"
+    },
+    {
+      "id": "q3",
+      "question": "What unit is wavelength measured in?",
+      "choices": [
+        "Hertz (Hz)",
+        "Meters per second (m/s)",
+        "Meters (m)",
+        "Seconds (s)"
+      ],
+      "answerIndex": 2,
+      "explanation": "The notes list wavelength (λ) in meters.",
+      "topicId": "t1"
+    }
+  ],
+  "mindMap": {
+    "id": "m",
+    "label": "Wave Motion",
+    "children": [
+      {
+        "id": "m1",
+        "label": "Transverse Waves",
+        "children": [
+          {
+            "id": "m11",
+            "label": "v = fλ",
+            "children": []
+          },
+          {
+            "id": "m12",
+            "label": "f = v / λ",
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "m2",
+        "label": "Longitudinal Waves",
+        "children": [
+          {
+            "id": "m21",
+            "label": "Sound waves",
+            "children": []
+          },
+          {
+            "id": "m22",
+            "label": "λ = v / f",
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "m3",
+        "label": "Surface Waves",
+        "children": [
+          {
+            "id": "m31",
+            "label": "Water waves",
+            "children": []
+          },
+          {
+            "id": "m32",
+            "label": "Counting oscillations",
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  "warnings": []
+}

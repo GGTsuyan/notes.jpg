@@ -1,0 +1,22 @@
+{
+  "name": "notes-jpg-launch-video",
+  "private": true,
+  "version": "1.0.0",
+  "description": "notes.jpg launch video (Remotion). Not part of the app's npm workspaces.",
+  "scripts": {
+    "studio": "remotion studio",
+    "render": "remotion render NotesJpgLaunch out/notes-jpg-launch.mp4 --codec=h264 --muted",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.551",
+    "@remotion/media": "4.0.551",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "remotion": "4.0.551"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.2",
+    "typescript": "5.9.3"
+  }
+}

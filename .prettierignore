@@ -12,3 +12,5 @@ server/src/exports/html-template/template.html
 docs/samples/*.html
 docs/spikes/
 .wrangler
+# Launch video (its own Remotion project)
+video

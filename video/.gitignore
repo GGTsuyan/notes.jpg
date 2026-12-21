@@ -1,0 +1,5 @@
+node_modules/
+build/
+out/*
+!out/notes-jpg-launch.mp4
+qa/frames/

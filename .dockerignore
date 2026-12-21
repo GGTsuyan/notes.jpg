@@ -18,3 +18,5 @@ docs/spikes
 coverage
 .vite
 .claude
+# Launch video (its own Remotion project, not part of the app image)
+video

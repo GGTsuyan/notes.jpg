@@ -15,6 +15,8 @@ export default tseslint.config(
       '**/test-results/**',
       '**/playwright-report/**',
       '**/.wrangler/**',
+      // Launch video (its own Remotion project, not part of the app)
+      'video/**',
       '.space-out/**',
     ],
   },
