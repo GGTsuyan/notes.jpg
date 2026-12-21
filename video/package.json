@@ -6,7 +6,8 @@
   "scripts": {
     "studio": "remotion studio",
     "render": "remotion render NotesJpgLaunch out/notes-jpg-launch.mp4 --codec=h264 --muted",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "render:hq": "remotion render NotesJpgLaunchHQ out/notes-jpg-launch-hq.mp4 --codec=h264 --crf=14 --x264-preset=slow --pixel-format=yuv420p --muted"
   },
   "dependencies": {
     "@remotion/cli": "4.0.551",

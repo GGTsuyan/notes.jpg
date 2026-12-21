@@ -12,7 +12,7 @@
       "id": "p1",
       "sourceName": "notes.jpg",
       "extractedText": "Wave Motion Assignment\n\nTransverse Waves\n1.) A student shakes one end of a rope up and down, creating a transverse wave that travels along the rope. If the wave has a frequency of 5 Hz and a wavelength of 2 m, calculate the wave speed.\nv = fλ\nwhere: v = wave speed (m/s), f = frequency (Hz), λ = wavelength (m)\nv = (5 Hz)(2 m)\nv = 10 m/s\n\n2.) A wave travels through a stretched string with a speed of 20 m/s and a wavelength of 4 m. Determine the frequency of the wave.\nf = v / λ\nf = 20 / 4\nf = 5 Hz\n\nLongitudinal Waves\n1.) A sound wave travelling through air has a frequency of 256 Hz and a wavelength of 1.35 m. Calculate the speed of sound.\nv = fλ\nv = (256 Hz)(1.35 m)\nv = 345.6 m/s",
-      "confidence": "medium",
+      "confidence": "high",
       "unclearSegments": []
     }
   ],

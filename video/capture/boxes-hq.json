@@ -1,0 +1,148 @@
+{
+ "scroll:r-summary": 0,
+ "tab-definitions": {
+  "x": 32,
+  "y": 328.734375,
+  "width": 176,
+  "height": 40
+ },
+ "scroll:r-defs": 0,
+ "def1card": {
+  "x": 263,
+  "y": 349.15625,
+  "width": 246,
+  "height": 35.75
+ },
+ "scroll:r-def-open": 0,
+ "def1field": {
+  "x": 459,
+  "y": 400.53125,
+  "width": 332,
+  "height": 65.75
+ },
+ "scroll:r-type-00": 0,
+ "typeCount": 19,
+ "scroll:r-typed": 0,
+ "btn-done": {
+  "x": 719.625,
+  "y": 299.734375,
+  "width": 79.375,
+  "height": 36
+ },
+ "scroll:r-def-done": 0,
+ "tab-flashcards": {
+  "x": 32,
+  "y": 370.734375,
+  "width": 176,
+  "height": 40
+ },
+ "scroll:r-cards": 0,
+ "tab-quiz": {
+  "x": 32,
+  "y": 412.734375,
+  "width": 176,
+  "height": 40
+ },
+ "scroll:r-quiz": 0,
+ "tab-mindmap": {
+  "x": 32,
+  "y": 454.734375,
+  "width": 176,
+  "height": 40
+ },
+ "scroll:r-mind": 0,
+ "btn-explore": {
+  "x": 344.5,
+  "y": 290.734375,
+  "width": 100.40625,
+  "height": 36
+ },
+ "scroll:r-mind-map": 0,
+ "scroll:r-mind-scroll": 313,
+ "scroll:r-mind-unscroll": 0,
+ "btn-study": {
+  "x": 549.78125,
+  "y": 702,
+  "width": 82.8125,
+  "height": 44
+ },
+ "scroll:h-before": 0,
+ "btn-due": {
+  "x": 32,
+  "y": 344.921875,
+  "width": 175.265625,
+  "height": 44
+ },
+ "dueLabel": "Study due cards (2)",
+ "scroll:f-q1": 0,
+ "btn-flip": {
+  "x": 86,
+  "y": 627.375,
+  "width": 672,
+  "height": 44
+ },
+ "scroll:f-a1": 0,
+ "btn-know": {
+  "x": 428,
+  "y": 627.375,
+  "width": 330,
+  "height": 44
+ },
+ "scroll:f-q2": 0,
+ "cardLabel2": "Card 2 of 2",
+ "btn-back1": {
+  "x": 84,
+  "y": 88,
+  "width": 102.796875,
+  "height": 36
+ },
+ "scroll:h-mid": 0,
+ "btn-quiz": {
+  "x": 535.421875,
+  "y": 709.015625,
+  "width": 122.5625,
+  "height": 36
+ },
+ "scroll:q-1": 0,
+ "opt-b": {
+  "x": 86,
+  "y": 397.5625,
+  "width": 672,
+  "height": 51.59375
+ },
+ "scroll:q-1-sel": 0,
+ "btn-check": {
+  "x": 86,
+  "y": 588.34375,
+  "width": 141.21875,
+  "height": 44
+ },
+ "scroll:q-1-fb": 0,
+ "btn-back2": {
+  "x": 84,
+  "y": 88,
+  "width": 102.796875,
+  "height": 36
+ },
+ "scroll:h-after": 0,
+ "scroll:h-scroll1": 432,
+ "hubStops": {
+  "focusTop": 921.8125,
+  "stop2": 896
+ },
+ "scroll:h-scroll2": 896,
+ "html-tab-quiz": {
+  "x": 223.53125,
+  "y": 153.375,
+  "width": 47.15625,
+  "height": 51
+ },
+ "scroll:html-quiz": 0,
+ "html-opt-b": {
+  "x": 75,
+  "y": 428.359375,
+  "width": 508,
+  "height": 24
+ },
+ "scroll:html-quiz-answered": 0
+}
