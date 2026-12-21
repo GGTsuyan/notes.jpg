@@ -1,5 +1,5 @@
 import type { Page, StudyWarning } from '@notes-jpg/shared';
-import type { UploadItem } from './files';
+import { importedNameIndex, type UploadItem } from './files';
 import { isShrinkable, shrunkName } from './shrinkCore';
 
 /**
@@ -10,9 +10,13 @@ import { isShrinkable, shrunkName } from './shrinkCore';
  * `id` = `p<n>` and `sourceName` = the uploaded file's display name, or `"<name> (page <n>)"`
  * for a page of a PDF with more than one page. That name is the ONLY link between a page and a
  * file: there is no file id, hash or offset. Images may be renamed on the way (a light copy of
- * `photo.png` is sent as `photo.jpg`). Originals restored from an export are named
- * `page-<n>.<ext>` and so usually can't be matched. Topics, definitions, flashcards and quiz
- * questions carry no page link at all.
+ * `photo.png` is sent as `photo.jpg`). Topics, definitions, flashcards and quiz questions carry no
+ * page link at all.
+ *
+ * Originals restored from an export lost their names: the package stores them as
+ * `originals/page-<N>.<ext>`, where N is the file's position in the exported list (uploads in page
+ * order, then pages added later — the same order the pages were read in, since pages are only
+ * ever appended). They are matched by that position instead (`importedMatches`).
  *
  * Every match here is exact; anything ambiguous resolves to null rather than a guess.
  */
@@ -97,24 +101,19 @@ function candidatesFor(sourceName: string, all: readonly UploadItem[]) {
 }
 
 /**
- * The original file (and page inside it) that `page` was read from, or null when that can't be
- * told for sure. `index` is the page's position in `originals.pages`. Uploads are searched first,
- * then kept originals; pages with the same name are paired with same-named files by order, and
- * only when both counts agree.
+ * Name-based match of the page at `index` among `all` (uploads, then kept originals). Pages with
+ * the same name are paired with same-named files by order, and only when both counts agree.
  */
-export function matchOriginal(
-  page: Pick<Page, 'sourceName'>,
+function matchByName(
+  pages: readonly Pick<Page, 'sourceName'>[],
   index: number,
-  originals: OriginalSources,
+  all: readonly UploadItem[],
 ): OriginalMatch | null {
-  const name = page.sourceName;
-  const before = originals.pages.slice(0, Math.max(0, index));
-  const occurrence = before.filter((p) => p.sourceName === name).length;
-  const total = originals.pages.filter((p) => p.sourceName === name).length;
-  // `page` must be one of the pages counted.
-  if (originals.pages[index]?.sourceName !== name || total === 0) return null;
+  const name = pages[index]?.sourceName;
+  if (name === undefined) return null;
+  const occurrence = pages.slice(0, index).filter((p) => p.sourceName === name).length;
+  const total = pages.filter((p) => p.sourceName === name).length;
 
-  const all = [...originals.files, ...originals.keptOriginals];
   const { whole, inPdf, pageNumber } = candidatesFor(name, all);
   if (whole.length > 0 && inPdf.length > 0) return null; // two readings of one name
 
@@ -131,14 +130,166 @@ export function matchOriginal(
   return item ? { item, pageNumber: 1, multiPage: false } : null;
 }
 
+/** The pages one uploaded file produced, as the server names them (prepare.ts). */
+interface SourceGroup {
+  /** Index of its first page in `pages`. */
+  start: number;
+  /** Number of pages. */
+  count: number;
+  /** `"x.pdf (page N)"` pages: a PDF with several pages. */
+  multiPage: boolean;
+  /** What the name says the file was; null when it can't tell (e.g. a clipped name). */
+  kind: UploadItem['kind'] | null;
+}
+
+function nameKind(name: string): UploadItem['kind'] | null {
+  if (/\.pdf$/i.test(name)) return 'pdf';
+  if (/\.(?:jpe?g|png)$/i.test(name)) return 'image';
+  return null;
+}
+
+/**
+ * Splits the pages into the files they came from, in order. An image or one-page PDF gives one
+ * page named after the file; a PDF with several pages gives `"x.pdf (page 1)"`, `(page 2)`, …
+ * in a row. Returns null for a sequence the server can't have produced.
+ */
+function sourceGroups(pages: readonly Pick<Page, 'sourceName'>[]): SourceGroup[] | null {
+  const groups: SourceGroup[] = [];
+  let run: { file: string; page: number } | null = null;
+  for (const [i, { sourceName }] of pages.entries()) {
+    const m = PDF_PAGE.exec(sourceName);
+    const n = m ? Number(m[2]) : 0;
+    if (m && Number.isSafeInteger(n) && n >= 1) {
+      const last = groups[groups.length - 1];
+      if (run && last && run.file === m[1] && n === run.page + 1) {
+        last.count += 1;
+        run.page = n;
+        continue;
+      }
+      if (n !== 1) return null;
+      run = { file: m[1]!, page: 1 };
+      groups.push({ start: i, count: 1, multiPage: true, kind: 'pdf' });
+    } else {
+      run = null;
+      groups.push({ start: i, count: 1, multiPage: false, kind: nameKind(sourceName) });
+    }
+  }
+  return groups;
+}
+
+/** The restored originals of an opened export, by position, and the other kept originals. */
+interface ImportedSet {
+  /** `byIndex[k]` = the original that was page-(k+1) in the export; undefined when omitted. */
+  byIndex: (UploadItem | undefined)[];
+  /** Kept originals that were not restored from the export (pages added later). */
+  rest: UploadItem[];
+}
+
+function importedSet(
+  files: readonly UploadItem[],
+  kept: readonly UploadItem[],
+): ImportedSet | null {
+  const marked = kept.filter((item) => item.imported !== undefined);
+  if (marked.length > 0) {
+    // Restored originals come first; pages added afterwards are appended after them.
+    if (kept.slice(0, marked.length).some((item) => item.imported === undefined)) return null;
+    const total = marked[0]!.imported!.total;
+    if (!Number.isSafeInteger(total) || total < marked.length) return null;
+    const byIndex: (UploadItem | undefined)[] = Array.from({ length: total }, () => undefined);
+    for (const item of marked) {
+      const { index, total: t } = item.imported!;
+      if (t !== total || !Number.isSafeInteger(index) || index < 1 || index > total) return null;
+      if (byIndex[index - 1]) return null;
+      byIndex[index - 1] = item;
+    }
+    return { byIndex, rest: kept.slice(marked.length) };
+  }
+  // Records saved before restored originals were marked: only their `page-N` names are left.
+  // Only a reopened export (no uploads) whose kept list starts page-1, page-2, … in order counts;
+  // an omitted one leaves a gap or a short list, which the count check in `importedMatches`
+  // then refuses.
+  if (files.length > 0) return null;
+  let length = 0;
+  while (length < kept.length && importedNameIndex(kept[length]!.file.name) === length + 1) {
+    length += 1;
+  }
+  if (length === 0) return null;
+  return { byIndex: kept.slice(0, length), rest: kept.slice(length) };
+}
+
+/**
+ * Matches for the pages of restored originals (by position), plus how many pages they cover, or
+ * null when the counts or kinds don't line up. The k-th file the pages came from is page-k of
+ * the export; a PDF serves its pages by their "(page N)" number. Pages added after the reopen
+ * follow, one file each in `rest`, so the number of files must be exactly the export's count
+ * plus `rest`. An original too large to restore leaves its pages unmatched without shifting the
+ * others; a kind that doesn't fit (a photo where the pages say PDF) refuses the whole mapping.
+ */
+function importedMatches(
+  pages: readonly Pick<Page, 'sourceName'>[],
+  set: ImportedSet,
+): { matches: (OriginalMatch | null)[]; covered: number } | null {
+  const groups = sourceGroups(pages);
+  if (!groups) return null;
+  const total = set.byIndex.length;
+  if (groups.length !== total + set.rest.length) return null;
+  const matches: (OriginalMatch | null)[] = [];
+  for (const [k, group] of groups.slice(0, total).entries()) {
+    const item = set.byIndex[k];
+    if (item) {
+      if (group.kind !== null && group.kind !== item.kind) return null;
+      if (group.multiPage && item.kind !== 'pdf') return null;
+      if (item.kind === 'pdf' && item.pageCount !== undefined) {
+        if (group.multiPage ? item.pageCount < group.count : item.pageCount !== 1) return null;
+      }
+    }
+    for (let p = 1; p <= group.count; p++) {
+      matches.push(item ? { item, pageNumber: p, multiPage: group.multiPage } : null);
+    }
+  }
+  return { matches, covered: matches.length };
+}
+
+/** `matchOriginal` for every page. */
+function resolveAll(sources: OriginalSources): (OriginalMatch | null)[] {
+  const { pages, files, keptOriginals } = sources;
+  const set = importedSet(files, keptOriginals);
+  const imported = set ? importedMatches(pages, set) : null;
+  if (set && imported) {
+    // Pages added after the reopen: by name, among the uploads and the files added.
+    const later = pages.slice(imported.covered);
+    const all = [...files, ...set.rest];
+    return [...imported.matches, ...later.map((_, i) => matchByName(later, i, all))];
+  }
+  // Restored originals' `page-N` names say nothing about the pages: never match them by name.
+  const restored = new Set(set?.byIndex ?? []);
+  const all = [...files, ...keptOriginals.filter((item) => !restored.has(item))];
+  return pages.map((_, i) => matchByName(pages, i, all));
+}
+
+/**
+ * The original file (and page inside it) that `page` was read from, or null when that can't be
+ * told for sure. `index` is the page's position in `originals.pages`. Uploads are searched first,
+ * then kept originals; pages with the same name are paired with same-named files by order, and
+ * only when both counts agree. Originals restored from an export are matched by position.
+ */
+export function matchOriginal(
+  page: Pick<Page, 'sourceName'>,
+  index: number,
+  originals: OriginalSources,
+): OriginalMatch | null {
+  // `page` must be one of the pages counted.
+  if (originals.pages[index]?.sourceName !== page.sourceName) return null;
+  return resolveAll(originals)[index] ?? null;
+}
+
 /** `matchOriginal` for every page. */
 export function matchOriginals(
   pages: readonly Pick<Page, 'sourceName'>[],
   files: readonly UploadItem[],
   keptOriginals: readonly UploadItem[],
 ): (OriginalMatch | null)[] {
-  const sources: OriginalSources = { pages, files, keptOriginals };
-  return pages.map((page, i) => matchOriginal(page, i, sources));
+  return resolveAll({ pages, files, keptOriginals });
 }
 
 /** Warnings that name this page. */

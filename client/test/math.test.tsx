@@ -74,7 +74,7 @@ describe('math rendering (D94)', () => {
     await waitFor(() => expect(container.querySelector('.math-display math')).not.toBeNull());
   });
 
-  it('renders math in Review card previews and under the field being edited', async () => {
+  it('renders math in Review card previews, in idle fields and under the field being edited', async () => {
     const data: StudyData = {
       ...sampleStudyData,
       flashcards: [
@@ -93,6 +93,10 @@ describe('math rendering (D94)', () => {
 
     await user.click(card);
     const back = screen.getByLabelText('Back');
+    // Not being edited: the rendered text is shown, the preview isn't needed.
+    expect(container.querySelector(`#${back.id}-view math, #${back.id}-view`)).not.toBeNull();
+    expect(container.querySelector(`#${back.id}-math`)).toBeNull();
+    await user.click(back);
     expect(back).toHaveValue('$a = g(\\sin\\theta - \\mu_k\\cos\\theta)$'); // editing stays raw text
     await waitFor(() => expect(container.querySelector(`#${back.id}-math math`)).not.toBeNull());
     await user.clear(back);

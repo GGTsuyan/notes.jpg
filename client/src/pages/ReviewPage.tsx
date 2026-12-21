@@ -1,7 +1,8 @@
-import { LIMITS, type MergeReport } from '@notes-jpg/shared';
+import { LIMITS, mathToPlainText, type MergeReport } from '@notes-jpg/shared';
 import { Plus, TriangleAlert, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router';
+import { MathText } from '../components/MathText';
 import { DefinitionsEditor } from '../components/review/DefinitionsEditor';
 import { EditorContext, type EditorApi } from '../components/review/editorContext';
 import { TextField } from '../components/review/fields';
@@ -207,11 +208,13 @@ export function ReviewPage() {
               <ul className="mt-1 space-y-0.5">
                 {data.warnings.map((w, i) => (
                   <li key={`${i}-${w.message}`} className="flex items-start gap-2">
-                    <span className="min-w-0 flex-1 py-1.5">{w.message}</span>
+                    <span className="min-w-0 flex-1 py-1.5 break-words">
+                      <MathText text={w.message} />
+                    </span>
                     <button
                       type="button"
                       className={`${iconButton} -my-1 -mr-2 shrink-0`}
-                      aria-label={`Dismiss warning: ${w.message}`}
+                      aria-label={`Dismiss warning: ${mathToPlainText(w.message)}`}
                       title="Dismiss"
                       onClick={() => editStudy({ type: 'dismissWarning', index: i })}
                     >

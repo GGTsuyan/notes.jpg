@@ -96,7 +96,9 @@ async function expectNoStrayContent(page: Page) {
       }
     }
     for (const el of Array.from(document.body.children)) {
-      if (!/^(notesjpg-root|notesjpg-style|notesjpg-data|notesjpg-math|notesjpg-app)$/.test(el.id)) {
+      if (
+        !/^(notesjpg-root|notesjpg-style|notesjpg-data|notesjpg-math|notesjpg-app)$/.test(el.id)
+      ) {
         if (!/^(META|TITLE)$/.test(el.tagName)) found.push(`element ${el.tagName}#${el.id}`);
       }
     }

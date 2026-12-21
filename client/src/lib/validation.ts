@@ -1,4 +1,5 @@
 import { detectKind, fileSignature, formatBytes, type UploadKind } from './files';
+import { contentFingerprint } from './fingerprint';
 
 /**
  * Photos are shrunk in the browser before upload (lib/shrink.ts): a 14 MB phone photo becomes a
@@ -30,7 +31,7 @@ export interface ValidationResult {
   accepted: AcceptedFile[];
   /** Human-readable reasons for each rejected file (or group of files). */
   errors: string[];
-  /** Names of files skipped because they were already added (same name, size and date). */
+  /** Names of files skipped because they were already added (same name, size and date, or same content). */
   duplicates: string[];
   /** Files that weren't added for another reason: wrong type, empty, too big or over the limit. */
   rejected: number;
@@ -43,7 +44,16 @@ export interface ValidateOptions {
    */
   known?: readonly File[];
   knownMessage?: (name: string) => string;
+  /**
+   * Incoming files found to have the same content as a file already there (or picked earlier
+   * in the same batch) although their name or date differ. Filled in by `validateFilesAsync`.
+   */
+  sameContent?: ReadonlySet<File>;
 }
+
+/** Message for a file skipped by the content check. */
+export const sameContentMessage = (name: string) =>
+  `${name} looks like a page you already added — skipped.`;
 
 const listNames = (names: readonly string[]) =>
   names.length <= 3
@@ -58,7 +68,7 @@ export function validateFiles(
   incoming: readonly File[],
   existing: readonly File[],
   limits: UploadLimits,
-  { known = [], knownMessage }: ValidateOptions = {},
+  { known = [], knownMessage, sameContent }: ValidateOptions = {},
 ): ValidationResult {
   const accepted: AcceptedFile[] = [];
   const errors: string[] = [];
@@ -102,6 +112,11 @@ export function validateFiles(
       plainDuplicates.push(file.name);
       continue;
     }
+    if (sameContent?.has(file)) {
+      errors.push(sameContentMessage(file.name));
+      duplicates.push(file.name);
+      continue;
+    }
     if (existing.length + accepted.length >= limits.maxFiles) {
       overLimit += 1;
       continue;
@@ -126,6 +141,65 @@ export function validateFiles(
     );
   }
   return { accepted, errors, duplicates, rejected };
+}
+
+const sameType = (a: File, b: File) =>
+  a.type && b.type ? a.type === b.type : detectKind(a) === detectKind(b);
+
+/**
+ * Incoming files whose content matches a file in `others` or an earlier incoming file, with a
+ * different name/size/date signature (exact signature matches are left to `validateFiles`).
+ * Only files with a same-size, same-type partner are fingerprinted.
+ */
+export async function findSameContent(
+  incoming: readonly File[],
+  others: readonly File[],
+  limits: UploadLimits,
+): Promise<Set<File>> {
+  const same = new Set<File>();
+  const pool: File[] = [...others];
+  const signatures = new Set(others.map(fileSignature));
+  for (const file of incoming) {
+    const kind = detectKind(file);
+    if (!kind || file.size === 0 || file.size > maxInputBytes(kind, limits)) continue;
+    const signature = fileSignature(file);
+    if (signatures.has(signature)) continue;
+    const candidates = pool.filter((o) => o !== file && o.size === file.size && sameType(o, file));
+    if (candidates.length > 0) {
+      const print = await contentFingerprint(file);
+      if (print) {
+        for (const candidate of candidates) {
+          if ((await contentFingerprint(candidate)) === print) {
+            same.add(file);
+            break;
+          }
+        }
+      }
+    }
+    if (same.has(file)) continue;
+    pool.push(file);
+    signatures.add(signature);
+  }
+  return same;
+}
+
+/**
+ * `validateFiles` plus the content check: a file with the same bytes as one already there
+ * (e.g. the same iPhone photo picked again, which gets a new date) is skipped with
+ * "<name> looks like a page you already added — skipped." Used by Home, Preview and Add pages.
+ */
+export async function validateFilesAsync(
+  incoming: readonly File[],
+  existing: readonly File[],
+  limits: UploadLimits,
+  options: ValidateOptions = {},
+): Promise<ValidationResult> {
+  const sameContent = await findSameContent(
+    incoming,
+    [...existing, ...(options.known ?? [])],
+    limits,
+  );
+  return validateFiles(incoming, existing, limits, { ...options, sameContent });
 }
 
 /** Value for `<input type="file" accept>`. Extensions included for platforms with odd MIME types. */

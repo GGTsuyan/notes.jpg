@@ -8,10 +8,11 @@ import { ProcessingPanel } from '../components/ProcessingPanel';
 import { ICON_STROKE, iconButton, primaryButton, textLink } from '../components/ui';
 import { splitExports } from '../lib/exportFiles';
 import { formatBytes } from '../lib/files';
+import { useSerialAdd } from '../lib/useSerialAdd';
 import {
   FILE_INPUT_ACCEPT,
   summarizeAdded,
-  validateFiles,
+  validateFilesAsync,
   type AcceptedFile,
 } from '../lib/validation';
 import { useSession } from '../state/context';
@@ -35,34 +36,33 @@ export function AddPagesPage() {
   const runningRef = useRef(false);
   const cancelledRef = useRef(false);
   const data = state.studyData;
+  const queueAdd = useSerialAdd(selected.map((s) => s.file));
 
   if (!data) return restoring ? null : <Navigate to="/" replace />;
 
   const busy = state.status === 'uploading' || state.status === 'processing';
   const pagesLeft = LIMITS.maxPages - data.pages.length;
 
-  const add = async (incoming: File[]) => {
-    const { exports, pages } = await splitExports(incoming);
-    // Pages already in these notes are skipped (same name, size and date): only new pages are read.
-    const result = validateFiles(
-      pages,
-      selected.map((s) => s.file),
-      limits,
-      {
+  const add = (incoming: File[]) =>
+    queueAdd(async (existing) => {
+      const { exports, pages } = await splitExports(incoming);
+      // Pages already in these notes are skipped (same name, size and date, or the same content):
+      // only new pages are read.
+      const result = await validateFilesAsync(pages, existing, limits, {
         known: [...state.files, ...state.keptOriginals].map((f) => f.file),
         knownMessage: (name) => `${name} is already in these notes, so it was skipped.`,
-      },
-    );
-    setSelected((prev) => [...prev, ...result.accepted]);
-    setAddedNote(summarizeAdded({ ...result, rejected: result.rejected + exports.length }));
-    setErrors([
-      ...exports.map(
-        (f) =>
-          `${f.name} is a notes.jpg file, not a page to read. Open it from the home page instead.`,
-      ),
-      ...result.errors,
-    ]);
-  };
+      });
+      setSelected((prev) => [...prev, ...result.accepted]);
+      setAddedNote(summarizeAdded({ ...result, rejected: result.rejected + exports.length }));
+      setErrors([
+        ...exports.map(
+          (f) =>
+            `${f.name} is a notes.jpg file, not a page to read. Open it from the home page instead.`,
+        ),
+        ...result.errors,
+      ]);
+      return result.accepted.map((a) => a.file);
+    });
 
   const remove = (index: number) => setSelected((prev) => prev.filter((_, i) => i !== index));
 

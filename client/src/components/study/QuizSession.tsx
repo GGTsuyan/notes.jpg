@@ -1,5 +1,6 @@
 import {
   incorrectQuestionIds,
+  mathToPlainText,
   quizReducer,
   quizResults,
   recordQuizAttempt,
@@ -75,7 +76,10 @@ export function QuizSession({
     if (action.type === 'submit' && currentId !== undefined) {
       const correct = next.answers[currentId]?.correct;
       const answer = current?.choices[current.answerIndex] ?? '';
-      message = correct ? 'Correct.' : `Not quite. The correct answer is ${answer}.`;
+      // Read out as words, not LaTeX source ("2ⁿᵈ", not "$2^{\text{nd}}$").
+      message = correct
+        ? 'Correct.'
+        : `Not quite. The correct answer is ${mathToPlainText(answer)}.`;
     } else if (action.type === 'next') {
       if (next.done) {
         // The quiz ends here, in the handler, so the attempt is recorded exactly once.
@@ -220,7 +224,11 @@ export function QuizSession({
                 const topic = topicTitle(topics, q.topicId);
                 return (
                   <li key={q.id} className="panel p-4 sm:p-5">
-                    {topic ? <p className="label mb-1">{topic}</p> : null}
+                    {topic ? (
+                      <p className="label mb-1">
+                        <MathText text={topic} />
+                      </p>
+                    ) : null}
                     <p className="font-medium break-words whitespace-pre-wrap">
                       <MathText text={q.question} />
                     </p>
@@ -295,7 +303,11 @@ export function QuizSession({
 
       <form onSubmit={onSubmit} className="mt-6">
         <div ref={questionRef} tabIndex={-1} className="outline-none">
-          {topic ? <p className="label mb-1.5">{topic}</p> : null}
+          {topic ? (
+            <p className="label mb-1.5">
+              <MathText text={topic} />
+            </p>
+          ) : null}
           <p
             id={questionTextId}
             className="text-heading font-medium break-words whitespace-pre-wrap text-ink"

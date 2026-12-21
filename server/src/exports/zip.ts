@@ -64,14 +64,20 @@ export function assertSafeZipName(name: string): void {
   }
 }
 
-/** DOS date/time (local time; years before 1980 clamp to 1980-01-01). */
+/**
+ * DOS date/time in UTC (years before 1980 clamp to 1980-01-01). UTC, not the server's local
+ * zone, so the same StudyData exports to the same bytes on every machine.
+ */
 export function dosDateTime(date: Date): { time: number; date: number } {
-  const year = date.getFullYear();
+  const year = date.getUTCFullYear();
   if (year < 1980) return { time: 0, date: (1 << 5) | 1 };
   const y = Math.min(year, 2107);
   return {
-    time: (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2),
-    date: ((y - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate(),
+    time:
+      (date.getUTCHours() << 11) |
+      (date.getUTCMinutes() << 5) |
+      Math.floor(date.getUTCSeconds() / 2),
+    date: ((y - 1980) << 9) | ((date.getUTCMonth() + 1) << 5) | date.getUTCDate(),
   };
 }
 

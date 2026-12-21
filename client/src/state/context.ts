@@ -40,11 +40,39 @@ export interface RecoveryInfo {
   hasOriginals: boolean;
 }
 
+/** Pages that were just removed and can still be put back. */
+export interface FileUndoInfo {
+  /** Different for every removal (e.g. to restart the notice's timer). */
+  id: number;
+  /** How many pages the last removal took out. */
+  count: number;
+  /** Their file names, in their old order. */
+  names: string[];
+}
+
 export interface SessionApi {
   state: SessionState;
   limits: UploadLimits;
   addFiles: (accepted: readonly AcceptedFile[]) => void;
+  /** Removes one page; it can be put back with `undoFileRemoval` (see `fileUndo`). */
   removeFile: (id: string) => void;
+  /** Removes several pages at once; they can be put back together with `undoFileRemoval`. */
+  removeFiles: (ids: readonly string[]) => void;
+  /**
+   * The last page removal, while it can still be undone: until the next change to the pages,
+   * `dismissFileUndo` (the notice timed out, the page was left) or another removal. Only then
+   * are the removed pages' object URLs revoked.
+   */
+  fileUndo: FileUndoInfo | null;
+  /** Puts the last removed pages back where they were (same ids and object URLs). */
+  undoFileRemoval: () => void;
+  dismissFileUndo: () => void;
+  /**
+   * Swaps a page's File for a re-encoded one (e.g. rotated): same id, position and page count,
+   * a new object URL (the old one is revoked). With `ifFile`, only when the page still holds
+   * that File. Returns whether the page was replaced.
+   */
+  replaceFile: (id: string, file: File, ifFile?: File) => boolean;
   moveFile: (id: string, toIndex: number) => void;
   setPageCount: (id: string, pageCount: number) => void;
   /** Applies a content edit to the StudyData draft (persisted, debounced). */

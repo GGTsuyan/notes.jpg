@@ -39,8 +39,14 @@ export function renderApp(
   );
 }
 
+/**
+ * A small File that reports `size`. Its bytes spell `name:lastModified`, so two test files
+ * only look alike to the content check (lib/fingerprint.ts) when name and date match too.
+ */
 export function makeFile(name: string, type: string, size = 1024, lastModified = 1): File {
-  const file = new File([new Uint8Array(Math.min(size, 16))], name, { type, lastModified });
+  const bytes =
+    size === 0 ? new Uint8Array(0) : new TextEncoder().encode(`${name}:${lastModified}`);
+  const file = new File([bytes], name, { type, lastModified });
   if (size !== file.size) Object.defineProperty(file, 'size', { value: size });
   return file;
 }

@@ -316,14 +316,14 @@ Phases: 5 HTML study app (done) · 6 content formats · 7 polyglot · 8 import �
    from the home page notice and README.
 7. **User-facing limitations** (README / an "About" note): which apps open which renamed format (PROGRESS matrix:
    Windows verified; macOS/phones unverified), chat apps recompress images, Windows hides extensions, PDF drops
-   CJK/emoji (D59), limits (files/MB/pages/day), no accounts/sync, originals not kept across reload (D23), live
+   CJK/emoji (D59), limits (files/MB/pages/day), no accounts/sync, originals kept across reload in IndexedDB (D95; was D23), live
    Gemini unverified until a key is used.
 8. Re-run every acceptance command + `npm audit --omit=dev` + `npm run check:bundle`; update PROGRESS/HANDOFF/DECISIONS.
 
 ## Issues / notes
 - Phase 8: `/api/import` returns originals as base64 in the JSON (≤ 30 MB raw; extra ones counted in `originalsOmitted`).
   A truncated notes.jpg opens from its HTML layer without originals (notice shown). Restored originals, like uploads,
-  aren't kept across a page reload (D23) — only the study data and the `origin` are.
+  are now kept across a page reload in IndexedDB (D95; superseded D23).
 - "Add pages" processing reuses `state.status`/`ProcessingPanel` ("Your notes couldn't be processed" / "Back to pages"
   copy). Cancelling is possible while uploading. Reprocessing original pages is intentionally not offered in v1.
 - Phase 9: opening a file asks first (inline) when a draft exists; a refused file leaves the draft intact (D84).
@@ -346,7 +346,7 @@ Phases: 5 HTML study app (done) · 6 content formats · 7 polyglot · 8 import �
 - pdf-lib's `EncryptedPDFError` doesn't pass `instanceof` (ES5 build) — detection also checks the message (D32).
 - Server holds uploads in memory, bounded by `MAX_UPLOAD_MB` (50) per request × `AI_CONCURRENCY` (2) (D80).
 - npm warns `protobufjs` (dep of `@google/genai`) postinstall isn't in `allowScripts`; not needed at runtime for our use.
-- Only StudyData survives a reload; files (and so /preview and "Original images" export) don't (D23).
+- Original files survive a reload in IndexedDB (D95; superseded D23, which kept only StudyData).
 - Editing: removing the correct quiz choice makes choice 1 correct (announced + undoable). Key points/choices have no ids,
   so they're keyed by index (an inline error state can shift rows after a removal — cosmetic).
 - Undo keeps one snapshot (the last removal) for 8 s; any other edit clears it.

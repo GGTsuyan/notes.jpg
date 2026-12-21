@@ -31,6 +31,15 @@ export interface SessionState {
 export type SessionAction =
   | { type: 'addFiles'; items: UploadItem[] }
   | { type: 'removeFile'; id: string }
+  /** Removes several pages at once (Select mode). */
+  | { type: 'removeFiles'; ids: readonly string[] }
+  /**
+   * Undo of a removal: puts the items back (same ids and object URLs) at the positions they
+   * had. `index` is the item's position in the list BEFORE the removal.
+   */
+  | { type: 'restoreFiles'; entries: readonly RemovedFile[] }
+  /** The page's File was re-encoded (e.g. rotated): same id and position, new File and URL. */
+  | { type: 'replaceFile'; id: string; file: File; url: string }
   | { type: 'moveFile'; id: string; toIndex: number }
   | { type: 'setPageCount'; id: string; pageCount: number }
   | { type: 'setStatus'; status: ProcessingStatus; error?: ProcessingError | null }
@@ -51,6 +60,13 @@ export type SessionAction =
   /** "Recover your previous notes": a fresh session holding the backed-up notes. */
   | { type: 'restoreSession'; data: StudyData; origin: SessionOrigin | null };
 
+/** A page taken out of `files`, kept so the removal can be undone. */
+export interface RemovedFile {
+  item: UploadItem;
+  /** Its position in `files` before the removal. */
+  index: number;
+}
+
 export const initialSessionState: SessionState = {
   files: [],
   status: 'idle',
@@ -66,6 +82,33 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
       return { ...state, files: [...state.files, ...action.items], status: 'idle', error: null };
     case 'removeFile':
       return { ...state, files: state.files.filter((f) => f.id !== action.id) };
+    case 'removeFiles': {
+      const ids = new Set(action.ids);
+      const files = state.files.filter((f) => !ids.has(f.id));
+      return files.length === state.files.length ? state : { ...state, files };
+    }
+    case 'restoreFiles': {
+      const present = new Set(state.files.map((f) => f.id));
+      const entries = action.entries
+        .filter((e) => !present.has(e.item.id))
+        .sort((a, b) => a.index - b.index);
+      if (entries.length === 0) return state;
+      // Inserting in ascending order of the old positions rebuilds the old order.
+      const files = [...state.files];
+      for (const { item, index } of entries) {
+        files.splice(Math.max(0, Math.min(files.length, index)), 0, item);
+      }
+      return { ...state, files };
+    }
+    case 'replaceFile': {
+      let found = false;
+      const files = state.files.map((f) => {
+        if (f.id !== action.id) return f;
+        found = true;
+        return { ...f, file: action.file, url: action.url };
+      });
+      return found ? { ...state, files } : state;
+    }
     case 'moveFile': {
       const from = state.files.findIndex((f) => f.id === action.id);
       const to = Math.max(0, Math.min(state.files.length - 1, action.toIndex));

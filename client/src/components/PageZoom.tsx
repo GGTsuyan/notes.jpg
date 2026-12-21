@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, LoaderCircle, RotateCw, X } from 'lucide-react';
 import { useEffect, useId, useRef, type KeyboardEvent } from 'react';
 import { formatBytes, type UploadItem } from '../lib/files';
 import { Thumbnail } from './Thumbnail';
@@ -9,6 +9,10 @@ interface PageZoomProps {
   index: number;
   onIndex: (index: number) => void;
   onClose: () => void;
+  /** Turns the shown photo 90° clockwise (no button for PDFs). */
+  onRotate?: (id: string) => void;
+  /** Pages being rotated right now. */
+  rotatingIds?: ReadonlySet<string>;
 }
 
 /**
@@ -16,7 +20,7 @@ interface PageZoomProps {
  * Esc / Close / the backdrop close it, ← → step through pages. The caller returns focus to the
  * tile that opened it.
  */
-export function PageZoom({ items, index, onIndex, onClose }: PageZoomProps) {
+export function PageZoom({ items, index, onIndex, onClose, onRotate, rotatingIds }: PageZoomProps) {
   const item = items[index];
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -29,6 +33,8 @@ export function PageZoom({ items, index, onIndex, onClose }: PageZoomProps) {
 
   if (!item) return null;
   const name = item.file.name;
+  const rotating = rotatingIds?.has(item.id) ?? false;
+  const rotatingAny = (rotatingIds?.size ?? 0) > 0;
   const meta =
     item.kind === 'pdf'
       ? item.pageCount === undefined
@@ -89,6 +95,27 @@ export function PageZoom({ items, index, onIndex, onClose }: PageZoomProps) {
             </p>
             <p className="font-mono text-micro text-ink-subtle">{meta}</p>
           </div>
+          {onRotate && item.kind === 'image' ? (
+            <button
+              type="button"
+              className={iconButton}
+              onClick={() => onRotate(item.id)}
+              disabled={rotatingAny}
+              aria-label="Rotate page clockwise"
+              title="Rotate clockwise"
+            >
+              {rotating ? (
+                <LoaderCircle
+                  size={16}
+                  strokeWidth={ICON_STROKE}
+                  aria-hidden="true"
+                  className="animate-spin motion-reduce:animate-none"
+                />
+              ) : (
+                <RotateCw size={16} strokeWidth={ICON_STROKE} aria-hidden="true" />
+              )}
+            </button>
+          ) : null}
           <button
             type="button"
             className={iconButton}

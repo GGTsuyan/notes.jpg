@@ -7,9 +7,17 @@ import { PageTile } from '../components/PageTile';
 import { PageZoom } from '../components/PageZoom';
 import { ProcessingPanel } from '../components/ProcessingPanel';
 import { SelectBar } from '../components/SelectBar';
+import { UndoToast } from '../components/review/UndoToast';
 import { primaryButton, smallGhostButton } from '../components/ui';
 import { formatBytes } from '../lib/files';
-import { filesLeftText, maxInputBytes, summarizeAdded, validateFiles } from '../lib/validation';
+import { rotateClockwise } from '../lib/rotate';
+import { useSerialAdd } from '../lib/useSerialAdd';
+import {
+  filesLeftText,
+  maxInputBytes,
+  summarizeAdded,
+  validateFilesAsync,
+} from '../lib/validation';
 import { useSession } from '../state/context';
 
 export function PreviewPage() {
@@ -27,6 +35,8 @@ export function PreviewPage() {
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
   const selectToggleRef = useRef<HTMLButtonElement>(null);
+  /** Pages being turned right now (the tile shows a busy state). */
+  const [rotatingIds, setRotatingIds] = useState<ReadonlySet<string>>(() => new Set());
   /** Guards against a second "Process notes" (double click) while one request runs. */
   const runningRef = useRef(false);
   const cancelledRef = useRef(false);
@@ -41,9 +51,15 @@ export function PreviewPage() {
     if (el?.isConnected) el.focus();
   }, [restoreFocus]);
 
+  // Leaving Preview ends the undo window for removed pages (their object URLs are freed).
+  const { dismissFileUndo } = session;
+  useEffect(() => () => dismissFileUndo(), [dismissFileUndo]);
+  const queueAdd = useSerialAdd(state.files.map((f) => f.file));
+
   if (state.files.length === 0) return session.restoring ? null : <Navigate to="/" replace />;
 
-  const busy = state.status === 'uploading' || state.status === 'processing';
+  const busy =
+    state.status === 'uploading' || state.status === 'processing' || rotatingIds.size > 0;
   const total = state.files.length;
   const zoomIndex = zoomId ? state.files.findIndex((f) => f.id === zoomId) : -1;
   // Only ids still in the list count (a page may have been removed another way).
@@ -62,17 +78,39 @@ export function PreviewPage() {
     if (item) setAnnouncement(`${item.file.name} removed.`);
   };
 
-  const addMore = (incoming: File[]) => {
-    const result = validateFiles(
-      incoming,
-      state.files.map((f) => f.file),
-      limits,
-    );
-    session.addFiles(result.accepted);
-    setErrors(result.errors);
-    const note = summarizeAdded(result);
-    setAddedNote(note);
-    setAnnouncement(note ? `${note}.` : '');
+  const addMore = (incoming: File[]) =>
+    queueAdd(async (existing) => {
+      const result = await validateFilesAsync(incoming, existing, limits);
+      session.addFiles(result.accepted);
+      setErrors(result.errors);
+      const note = summarizeAdded(result);
+      setAddedNote(note);
+      setAnnouncement(note ? `${note}.` : '');
+      return result.accepted.map((a) => a.file);
+    });
+
+  const rotate = async (id: string) => {
+    const item = state.files.find((f) => f.id === id);
+    if (!item || item.kind !== 'image' || rotatingIds.has(id)) return;
+    const name = item.file.name;
+    setRotatingIds((prev) => new Set(prev).add(id));
+    setAnnouncement(`Rotating ${name}…`);
+    try {
+      const turned = await rotateClockwise(item.file);
+      // Only if the page wasn't removed or changed in the meantime.
+      if (session.replaceFile(id, turned, item.file)) {
+        setAnnouncement(`${name} rotated clockwise.`);
+      }
+    } catch {
+      setErrors([`${name} couldn’t be rotated in this browser. The page is unchanged.`]);
+      setAnnouncement(`${name} couldn’t be rotated.`);
+    } finally {
+      setRotatingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }
   };
 
   const runProcess = async () => {
@@ -117,9 +155,19 @@ export function PreviewPage() {
 
   const removeSelected = () => {
     const count = selected.length;
-    for (const id of selected) session.removeFile(id);
+    session.removeFiles(selected);
     setAnnouncement(`${count} ${count === 1 ? 'page' : 'pages'} removed.`);
     endSelect();
+  };
+
+  const undoRemove = () => {
+    const undo = session.fileUndo;
+    session.undoFileRemoval();
+    if (undo) {
+      setAnnouncement(
+        undo.count === 1 ? `${undo.names[0]} put back.` : `${undo.count} pages put back.`,
+      );
+    }
   };
 
   const openZoom = (id: string, trigger: HTMLButtonElement) => {
@@ -213,6 +261,8 @@ export function PreviewPage() {
             isDropTarget={dragId !== null && overIndex === index && dragId !== item.id}
             onMove={move}
             onRemove={remove}
+            onRotate={(id) => void rotate(id)}
+            rotating={rotatingIds.has(item.id)}
             onPageCount={session.setPageCount}
             onDragStart={setDragId}
             onDragOverTile={setOverIndex}
@@ -229,7 +279,7 @@ export function PreviewPage() {
         ))}
         {selectMode ? null : (
           <AddFilesTile
-            onFiles={addMore}
+            onFiles={(files) => void addMore(files)}
             disabled={busy}
             remaining={limits.maxFiles - total}
             maxFiles={limits.maxFiles}
@@ -270,7 +320,12 @@ export function PreviewPage() {
             ) : (
               <>
                 <p className="text-small text-ink-muted">{summary}</p>
-                <button type="button" className={primaryButton} onClick={() => void runProcess()}>
+                <button
+                  type="button"
+                  className={primaryButton}
+                  disabled={rotatingIds.size > 0}
+                  onClick={() => void runProcess()}
+                >
                   Process notes
                 </button>
               </>
@@ -299,6 +354,24 @@ export function PreviewPage() {
             if (next) setZoomId(next.id);
           }}
           onClose={closeZoom}
+          onRotate={(id) => void rotate(id)}
+          rotatingIds={rotatingIds}
+        />
+      ) : null}
+
+      {/* Mounted only while there is something to undo (the live line above announces it). */}
+      {session.fileUndo ? (
+        <UndoToast
+          key={session.fileUndo.id}
+          visible
+          message={
+            session.fileUndo.count === 1
+              ? `${session.fileUndo.names[0]} removed`
+              : `${session.fileUndo.count} pages removed`
+          }
+          onUndo={undoRemove}
+          onDismiss={dismissFileUndo}
+          placement="bottom-[calc(6rem+env(safe-area-inset-bottom))]"
         />
       ) : null}
     </section>

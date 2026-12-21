@@ -278,7 +278,13 @@ test('core workflow on the production build: upload → process → edit → not
     warnings: [],
   };
   await page.getByRole('link', { name: 'Add pages' }).click();
-  await page.getByLabel('Upload notes').setInputFiles(PNG_FIXTURE);
+  // A NEW page: the fixture itself is already in these notes (restored as page-1.png), and the
+  // content check skips a page added again under another name. Bytes after IEND make it differ.
+  await page.getByLabel('Upload notes').setInputFiles({
+    name: 'notes-page.png',
+    mimeType: 'image/png',
+    buffer: Buffer.concat([readFileSync(PNG_FIXTURE), Buffer.from('new page')]),
+  });
   await page.getByRole('button', { name: 'Read 1 new file' }).click();
   await expect(page).toHaveURL(/\/review$/);
   await expect(page.getByTestId('review-notice')).toContainText('Added 1 page');

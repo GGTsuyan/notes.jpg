@@ -1,4 +1,12 @@
-import { ArrowLeft, ArrowRight, GripVertical, Maximize2, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  GripVertical,
+  LoaderCircle,
+  Maximize2,
+  RotateCw,
+  X,
+} from 'lucide-react';
 import type { DragEvent } from 'react';
 import { extensionOf, formatBytes, type UploadItem } from '../lib/files';
 import { Thumbnail } from './Thumbnail';
@@ -13,6 +21,10 @@ interface PageTileProps {
   isDropTarget: boolean;
   onMove: (id: string, toIndex: number) => void;
   onRemove: (id: string) => void;
+  /** Turns a photo 90° clockwise (not offered for PDFs). */
+  onRotate: (id: string) => void;
+  /** This page is being rotated right now. */
+  rotating: boolean;
   onPageCount: (id: string, pageCount: number) => void;
   onDragStart: (id: string) => void;
   onDragOverTile: (index: number) => void;
@@ -38,6 +50,8 @@ export function PageTile({
   isDropTarget,
   onMove,
   onRemove,
+  onRotate,
+  rotating,
   onPageCount,
   onDragStart,
   onDragOverTile,
@@ -80,6 +94,7 @@ export function PageTile({
       }}
       onDragEnd={onDragEnd}
       aria-label={`Page ${position} of ${total}: ${name}`}
+      aria-busy={rotating || undefined}
       data-zoom-for={item.id}
       className={`group flex min-w-0 flex-col transition-opacity duration-150 ${
         isDragging ? 'opacity-40' : ''
@@ -123,6 +138,30 @@ export function PageTile({
             </span>
           </button>
         )}
+        {item.kind === 'image' && !selectMode ? (
+          <button
+            type="button"
+            draggable={false}
+            onClick={() => onRotate(item.id)}
+            disabled={disabled}
+            aria-label={`Rotate ${name} clockwise`}
+            title="Rotate clockwise"
+            className="absolute top-1.5 right-1.5 inline-flex size-8 items-center justify-center rounded-sm border border-line bg-surface text-ink-muted opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 hover:text-ink focus-visible:opacity-100 disabled:cursor-not-allowed disabled:text-faint pointer-coarse:size-10 pointer-coarse:opacity-100"
+          >
+            <RotateCw size={15} strokeWidth={ICON_STROKE} aria-hidden="true" />
+          </button>
+        ) : null}
+        {rotating ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-paper/80 text-ink-muted">
+            <LoaderCircle
+              size={20}
+              strokeWidth={ICON_STROKE}
+              aria-hidden="true"
+              className="animate-spin motion-reduce:animate-none"
+            />
+            <span className="text-micro">Rotating…</span>
+          </div>
+        ) : null}
       </div>
       <div className="mt-2.5 min-w-0">
         <p className="truncate text-small font-medium text-ink" title={name}>

@@ -1,3 +1,4 @@
+import { mathToPlainText } from '@notes-jpg/shared';
 import { ChevronUp } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { MathText } from '../MathText';
@@ -85,7 +86,7 @@ export function ItemCard({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label={`Edit ${label}: ${shownTitle}`}
+        aria-label={`Edit ${label}: ${mathToPlainText(shownTitle)}`}
         className="flex h-full min-h-28 w-full flex-col rounded-lg border border-line bg-surface p-3.5 text-left transition-colors duration-150 hover:border-line-strong hover:bg-sunken"
       >
         <span className="flex items-center gap-1.5 font-mono text-micro text-ink-subtle tabular-nums">

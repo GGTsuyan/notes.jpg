@@ -9,8 +9,9 @@ interface SelectBarProps {
 }
 
 /**
- * Inside the sticky action bar while Preview is in "Select" mode: how many pages are selected,
- * "Remove selected (n)" and an inline confirmation before anything is removed.
+ * Inside the sticky action bar while Preview is in "Select" mode: how many pages are selected
+ * and "Remove selected (n)". Some pages are removed at once (Preview offers Undo); removing
+ * every page asks first, since it ends at the start page where there is nothing to undo from.
  */
 export function SelectBar({ count, total, onRemove, onDone }: SelectBarProps) {
   const [confirming, setConfirming] = useState(false);
@@ -62,7 +63,7 @@ export function SelectBar({ count, total, onRemove, onDone }: SelectBarProps) {
           type="button"
           className={dangerButton}
           disabled={count === 0}
-          onClick={() => setConfirming(true)}
+          onClick={() => (all ? setConfirming(true) : onRemove())}
         >
           Remove selected ({count})
         </button>

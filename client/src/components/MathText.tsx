@@ -1,4 +1,10 @@
-import { mayContainMath, splitMath, type MathSegment, type MathTree } from '@notes-jpg/shared';
+import {
+  latexToUnicode,
+  mayContainMath,
+  splitMath,
+  type MathSegment,
+  type MathTree,
+} from '@notes-jpg/shared';
 import { createElement, Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { loadMathRenderer, mathRenderer, onMathRendererLoaded, texToTree } from '../lib/math';
 
@@ -39,8 +45,9 @@ interface MathTextProps {
 
 /**
  * Text with `$…$` / `$$…$$` math rendered as MathML. Text without math renders as the plain
- * string, exactly as before. Until the renderer has loaded — or for LaTeX it can't read — the
- * raw source is shown.
+ * string, exactly as before. Until the renderer has loaded (or when its chunk can't be loaded,
+ * e.g. offline or after a redeploy) the math is shown as readable Unicode ("2ⁿᵈ", "½mv²"), never
+ * as LaTeX source; LaTeX the renderer can't read is shown as its raw source.
  */
 export function MathText({ text }: MathTextProps) {
   const segments = useMathSegments(text);
@@ -64,7 +71,10 @@ export function MathText({ text }: MathTextProps) {
           return <Fragment key={i}>{t}</Fragment>;
         }
         const tree = trees[i];
-        if (!tree) return <Fragment key={i}>{seg.raw}</Fragment>;
+        if (!tree) {
+          const shown = renderer ? seg.raw : latexToUnicode(seg.tex, { display: seg.display });
+          return <Fragment key={i}>{shown}</Fragment>;
+        }
         return (
           <span key={i} className={seg.display ? 'math math-display' : 'math'}>
             {treeToReact(tree, 0)}

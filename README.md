@@ -41,6 +41,24 @@ screen reads ONLY the new photos/PDFs (one AI request) and merges them in: exist
 they are, ids are renumbered, obvious duplicates (same term / card front / question) are skipped and limits
 are reported. The next export is named `<name>-v2.jpg` (then `-v3`…), so the original file is never overwritten.
 
+## Study companion
+
+Besides exporting, the app has a **Study** screen for practising with your notes right in the browser:
+
+- **Flashcards** — flip a card, then mark it **Know it** or **Still learning**. Cards you know come back
+  later and later (1 day, then 3, 7, 14 and 30 days); cards you are still learning come back first.
+  Study everything, only what is due, or only the cards you are still learning.
+- **Quiz** — answer the questions, see the correct answer and explanation, get a score, and retake
+  only the questions you got wrong.
+- **Progress** — best and latest quiz score, cards still learning, recent sessions and focus minutes.
+  Progress stays in this browser for each set of notes, is never put into exported files, and can be
+  reset without touching the notes themselves.
+- **Your pages stay with you** — the original photos and PDFs are kept in the browser, so after a reload
+  you can still compare each page's text with its photo and include the originals in exports. When you
+  open a file while notes are already loaded, you see what it contains before anything is replaced, and
+  the previous notes can be recovered.
+- **Readable equations** — fields with math show the formatted equation; tap to edit the source.
+
 > Status: early development (Phases 1–8 done: foundation, minimal UI, upload & AI engine, editing, offline HTML study app, PDF/DOCX/CSV/JSON/ZIP exports, notes.jpg polyglot, import & extension). See `PROJECT_PLAN.md` and `PROGRESS.md`.
 
 ## Repository layout

@@ -175,3 +175,127 @@ branch's new import preview (see B4).
 - Large-set responsiveness was checked against generous wall-clock limits only, not with a
   performance profile on a low-end device.
 - Screen-reader output (live regions were read from the DOM, not with a screen reader).
+
+---
+
+# Final QA pass before deploy: 2026-12-21 (second run)
+
+Scope: the five fixes made after the QA above and still uncommitted on `study-companion`:
+(1) math shown as readable text in every study surface, search and the mind map; (2) Review
+fields show rendered math until focused, and the 375 px action bar wraps; (3) originals restored
+from an export are matched to pages by position; (4) photo rotation in a worker, undo for page
+removal (also multi-select), and the content-fingerprint duplicate check; (5) UTC ZIP timestamps,
+regenerated `docs/samples`, Linux extraction in the polyglot script and the docs. Same
+environment as above (Chromium build 1243 behind the scratch `PLAYWRIGHT_BROWSERS_PATH`
+symlinks, UTC container, `/api/process` mocked, real production server for export/import).
+
+## What was reviewed in the diff
+
+- **TextField rendered/edit toggle** (`review/fields.tsx`): same `id` on the input in both
+  states (so `focusField`, search results, issue links and labels still reach it); the rendered
+  view is `aria-hidden` and the input carries a "Shows as: …" description; tap → focus with the
+  caret at the end; Escape → rendered view, Enter/Space/F2 → back to editing; typing, autosave
+  and native undo act on the same controlled input. **IME composition: bug F1 below.**
+- **Rotation**: `rotate.worker.ts` is bundled as a same-origin file
+  (`dist/assets/rotate.worker-*.js`), the same way as `shrink.worker`, so the server's
+  `worker-src 'self'` / `script-src 'self'` allow it; no CSP violation was logged in any run.
+  One image at a time (a promise queue), the decoded bitmap is closed before encoding and the
+  canvas is zeroed afterwards; canvas capped at 16.7 MP for iOS. EXIF orientation is applied on
+  decode (`imageOrientation: 'from-image'`) and the re-encoded JPEG has none, so the result is
+  upright once. PNG stays PNG with alpha (no white fill); JPEG is drawn on white. A page removed
+  or changed while turning is left alone (`replaceFile(id, turned, ifFile)`).
+- **Undo timers / object URLs**: removed pages keep their URLs until the undo window closes
+  (timeout, another removal, any change to the pages, processing, leaving Preview, opening an
+  export, provider unmount); undo puts the same ids and URLs back, so nothing is revoked early.
+  Covered by `previewTools.test.tsx`.
+- **Fingerprint**: only same-size, same-type files are read (first and last 64 KB, SHA-256),
+  cached per `File`. **Quick repeated picks: bug F2 below.**
+- **Originals positional mapping** (`sourcePages.ts`): refuses on any count or kind mismatch;
+  omitted (too large) originals leave a gap without shifting the others; records saved before
+  the `importedIndex/importedTotal` fields existed fall back to `page-N` names in order. The new
+  fields are optional in `isStoredOriginal`, so older IndexedDB records still load.
+- **UTC timestamps**: `dosDateTime` uses the `getUTC*` getters. The polyglot check that the
+  committed `docs/samples/biology-notes.jpg` is byte-identical to a fresh build passes in UTC
+  **and with `TZ=Asia/Manila`**; Python `zipfile`, Info-ZIP `unzip` and the own reader accept
+  the ZIP, pdf.js/pdf-lib the PDF, and the E2E DOCX export checks pass.
+
+## Bugs found and fixed
+
+### F1: Escape that cancels an IME candidate list hides the field being typed in (Medium). **Fixed**
+
+- Steps: Review → a field with math (e.g. a quiz choice with `$3^{\text{rd}}$`) → focus it →
+  type with a Japanese/Chinese/Korean IME (or Android Gboard composition) → press Escape to
+  cancel the candidates.
+- Expected: the IME cancels; the field stays open for typing.
+- Actual: the field's Escape handler ran during the composition and switched to the rendered
+  view, so the input became visually hidden mid-word (Enter/Space were also intercepted while
+  "escaped").
+- Fix: `client/src/components/review/fields.tsx`: the key handler returns early while
+  `nativeEvent.isComposing` (or `keyCode === 229`). This also stops single-line fields from
+  swallowing the Enter that confirms an IME word (the old `preventDefault` ran during composition
+  too; newlines are still stripped in `onChange`).
+- Test: `client/test/mathField.test.tsx` "Escape or Enter while composing (IME) leaves the field
+  open" (fails without the fix).
+
+### F2: two quick picks of the same photo can both be added (Low–Medium). **Fixed**
+
+- Steps: Preview → pick a photo whose size matches a page already there (so the content check
+  reads bytes) → pick the same photo again before the first check finishes (fast double drop,
+  or a second picker result arriving immediately).
+- Expected: the photo is added once; the second pick says it was already added.
+- Actual: both picks were validated against the same (stale) page list while the async
+  fingerprint ran, so both were accepted: 3 pages instead of 2. The same window could also
+  overshoot the 10-file limit. Before this branch Preview validated synchronously; Home and
+  Add pages already awaited `splitExports`, and the fingerprint lengthened the window.
+- Fix: new `client/src/lib/useSerialAdd.ts` (a small hook that runs additions one after
+  another and counts files added by an earlier job before React re-renders). Used by
+  `client/src/pages/PreviewPage.tsx`, `HomePage.tsx` and `AddPagesPage.tsx` around their
+  existing validate-then-add code.
+- Test: `client/test/previewTools.test.tsx` "adds the same photo only once when it is picked
+  twice in a row" (fails without the fix: 3 pages).
+
+No other branch-caused failures: every command and spec below passed before and after these
+two fixes.
+
+## Command results (in order, one at a time, after the fixes)
+
+| Command | Result |
+| --- | --- |
+| `npm run typecheck` | exit 0 |
+| `npm run lint` | exit 0, 0 warnings |
+| `npm test` | exit 0. shared: 5 files, **96 passed**. server: 22 files + 1 skipped, **262 passed, 4 skipped**. client: 33 files, **362 passed** |
+| `npx prettier --check .` | exit 1, 7 files: `docs/samples/engineering-notes.json`, `render.yaml`, `server/src/exports/html-template/app.js`, `server/src/exports/math.ts`, `server/src/exports/omml.ts`, `server/src/exports/pdf.ts`, `server/test/math-export.test.ts`. **All 7 are unchanged on this branch and fail the same check on `main`** (`git show main:<file> \| npx prettier --stdin-filepath <file> --check`). Every file this branch touches passes |
+| `npm run build` | exit 0 (Vite's >500 kB chunk warning only); `rotate.worker-*.js` 1.48 kB next to `shrink.worker-*.js` |
+| `npm run check:bundle` | exit 0: `check:bundle OK — 27 files in client/dist, no API key, no GEMINI_API_KEY, no server env` |
+| `E2E_BROWSERS=chromium npx playwright test --trace off` | exit 0: **105 passed, 1 skipped, 0 failed** (106 tests, desktop + mobile; the skip is the desktop-only responsive test in the mobile project) |
+| `npm run test:polyglot -- --no-headed` | exit 0: **15 passed, 0 failed, 10 skipped** (Windows/Edge/7-Zip/headed viewers). Q1 and Q2 from the first run are resolved: the sample is byte-identical (also with `TZ=Asia/Manila`), and the extracted-files check now uses Info-ZIP `unzip` on Linux |
+
+## Manual drive (production build, Chromium, 375 px mobile and 1280 px desktop, DPR 1)
+
+A temporary spec (deleted afterwards) mocked `/api/process` with a set using `$2^{\text{nd}}$`,
+`$3^{\text{rd}}$` and `$\frac{1}{2}mv^2$` in page text, topic title/summary/key point,
+definition term and text, flashcards, quiz question, choices and explanation, and a mind-map
+node. Flow: upload PNG + 2-page PDF → rotate the PNG (600×800 → 800×600) → process → Review
+(no `$`, `\text` or `\frac` visible in any tab) → tap a rendered choice: source + hint + preview,
+type " (S3)", Tab out: rendered again with the edit → search "2nd": 12 matches, rendered →
+flashcards (flip, Know it) → quiz (wrong answer, feedback, results) → hub → reload (progress,
+draft and the **rotated** original kept: 800 px wide) → export notes.jpg (real server) → reopen
+→ import preview → Replace → Pages tab: originals of pages 1, 2 and 3 all shown (no "not
+available"), the edited choice is back → mind map (outline and Explore map) → page text.
+Both projects passed with **no console errors, page errors or CSP violations** and no
+horizontal overflow.
+
+Screenshots: `/tmp/claude-0/s/114636099666/scratchpad/shots/final-{desktop,mobile}-NN-*.png`
+(01 preview rotated … 20 pages text). Looked at: no clipped text, squeezed columns, overflow or
+raw LaTeX. The 375 px search list is drawn above the fixed action bar (checked with a viewport
+screenshot; full-page screenshots draw sticky bars mid-page, which is a capture artifact).
+
+## Still unverified
+
+- Firefox, WebKit/Safari, Edge, real iOS and Android devices (not installed). In particular:
+  rotation on iOS Safari (OffscreenCanvas 2D fallback path), real IME input on phones (only
+  simulated with composition events in jsdom), and the iPhone photo picker's repeat-pick
+  behaviour that the fingerprint targets.
+- Rotation of very large photos (> 16.7 MP) and its memory use on a low-end phone.
+- Headed PDF viewers, Windows ZIP/JPEG readers, 7-Zip, Word opening the regenerated DOCX.
+- Everything listed under "Not verified" in the first run still applies.

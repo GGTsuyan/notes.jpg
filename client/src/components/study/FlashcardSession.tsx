@@ -260,7 +260,11 @@ export function FlashcardSession({
       >
         <span className="flex items-baseline justify-between gap-3">
           <span className="label">{session.flipped ? 'Answer' : 'Question'}</span>
-          {topic ? <span className="meta min-w-0 truncate">{topic}</span> : null}
+          {topic ? (
+            <span className="meta min-w-0 truncate">
+              <MathText text={topic} />
+            </span>
+          ) : null}
         </span>
         {/* The face is re-mounted on flip so the short fade replays (none under reduced motion). */}
         <span key={session.flipped ? 'back' : 'front'} className="rise flex flex-1 flex-col">

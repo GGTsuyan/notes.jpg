@@ -16,7 +16,7 @@ import {
   processNotes,
 } from '../lib/api';
 import type { ImportedFile } from '../lib/api';
-import { createId, detectKind, type UploadItem } from '../lib/files';
+import { createId, detectKind, importedNameIndex, type UploadItem } from '../lib/files';
 import { browserIdbStore, type KeyValueStore } from '../lib/idb';
 import { prepareUploads, warmUploadCopies } from '../lib/shrink';
 import type { AcceptedFile, UploadLimits } from '../lib/validation';
@@ -26,6 +26,7 @@ import { REMOVAL_EDITS, type StudyEdit } from './studyEdits';
 import {
   SessionContext,
   type DraftSaveStatus,
+  type FileUndoInfo,
   type OpenOutcome,
   type OriginalsSaveStatus,
   type RecoveryInfo,
@@ -57,7 +58,12 @@ import {
   writeOriginals,
   type OriginalsRecord,
 } from './originalsStore';
-import { initialSessionState, sessionReducer, type ProcessingError } from './reducer';
+import {
+  initialSessionState,
+  sessionReducer,
+  type ProcessingError,
+  type RemovedFile,
+} from './reducer';
 
 export interface SessionProviderProps {
   children: ReactNode;
@@ -101,6 +107,25 @@ function toItems(files: readonly File[]): UploadItem[] {
     kind: detectKind(file) ?? 'image',
     url: URL.createObjectURL(file),
   }));
+}
+
+/**
+ * The originals restored from an export, marked with their place in it (`page-N` = N-th file
+ * exported; `total` counts those too large to restore) so the Pages tab can match them by
+ * position. Left unmarked when the names don't give clean positions.
+ */
+function toImportedItems(result: ImportedFile): UploadItem[] {
+  const items = toItems(result.originals);
+  const total = result.originals.length + result.originalsOmitted;
+  const indices = result.originals.map((file) => importedNameIndex(file.name));
+  const seen = new Set<number>();
+  const clean = indices.every((n) => {
+    if (n === null || n > total || seen.has(n)) return false;
+    seen.add(n);
+    return true;
+  });
+  if (!clean) return items;
+  return items.map((item, i) => ({ ...item, imported: { index: indices[i]!, total } }));
 }
 
 export function SessionProvider({
@@ -291,10 +316,32 @@ export function SessionProvider({
     persistOriginals(state.files, state.keptOriginals, setKey);
   }, [state.files, state.keptOriginals, setKey, persistOriginals]);
 
+  // Undo for page removals (Preview): the removed items keep their object URLs until the undo
+  // window closes, so putting them back shows the same pages without re-reading anything.
+  const removedRef = useRef<readonly RemovedFile[] | null>(null);
+  const [fileUndo, setFileUndo] = useState<FileUndoInfo | null>(null);
+  const undoSeqRef = useRef(0);
+  /** Ends the undo window for removed pages and frees their object URLs. */
+  const closeFileUndo = useCallback(() => {
+    const removed = removedRef.current;
+    removedRef.current = null;
+    if (removed) for (const { item } of removed) URL.revokeObjectURL(item.url);
+    setFileUndo(null);
+  }, []);
+  useEffect(
+    () => () => {
+      const removed = removedRef.current;
+      removedRef.current = null;
+      if (removed) for (const { item } of removed) URL.revokeObjectURL(item.url);
+    },
+    [],
+  );
+
   const revokeAll = useCallback(() => {
+    closeFileUndo();
     for (const f of filesRef.current) URL.revokeObjectURL(f.url);
     for (const f of keptRef.current) URL.revokeObjectURL(f.url);
-  }, []);
+  }, [closeFileUndo]);
 
   useEffect(() => {
     if (!loadConfig) return;
@@ -487,30 +534,73 @@ export function SessionProvider({
         kind,
         url: URL.createObjectURL(file),
       }));
+      closeFileUndo();
       bumpEpoch();
       dispatch({ type: 'addFiles', items });
       // Start making the light upload copies now, so "Process notes" doesn't wait for them.
       warmUploadCopies(items.filter((i) => i.kind === 'image').map((i) => i.file));
     },
-    [bumpEpoch],
+    [bumpEpoch, closeFileUndo],
   );
 
-  const removeFile = useCallback(
-    (id: string) => {
-      const item = filesRef.current.find((f) => f.id === id);
-      if (item) URL.revokeObjectURL(item.url);
+  const removeFiles = useCallback(
+    (ids: readonly string[]) => {
+      const wanted = new Set(ids);
+      const current = filesRef.current;
+      const entries: RemovedFile[] = [];
+      current.forEach((item, index) => {
+        if (wanted.has(item.id)) entries.push({ item, index });
+      });
+      if (entries.length === 0) return;
+      // A new removal ends the previous undo window.
+      closeFileUndo();
+      removedRef.current = entries;
+      setFileUndo({
+        id: (undoSeqRef.current += 1),
+        count: entries.length,
+        names: entries.map((e) => e.item.file.name),
+      });
+      filesRef.current = current.filter((f) => !wanted.has(f.id));
       bumpEpoch();
-      dispatch({ type: 'removeFile', id });
+      dispatch({ type: 'removeFiles', ids: entries.map((e) => e.item.id) });
     },
-    [bumpEpoch],
+    [bumpEpoch, closeFileUndo],
+  );
+
+  const removeFile = useCallback((id: string) => removeFiles([id]), [removeFiles]);
+
+  const undoFileRemoval = useCallback(() => {
+    const removed = removedRef.current;
+    removedRef.current = null;
+    setFileUndo(null);
+    if (!removed) return;
+    bumpEpoch();
+    dispatch({ type: 'restoreFiles', entries: removed });
+  }, [bumpEpoch]);
+
+  const replaceFile = useCallback(
+    (id: string, file: File, ifFile?: File) => {
+      const item = filesRef.current.find((f) => f.id === id);
+      if (!item || (ifFile !== undefined && item.file !== ifFile)) return false;
+      closeFileUndo();
+      const url = URL.createObjectURL(file);
+      URL.revokeObjectURL(item.url);
+      filesRef.current = filesRef.current.map((f) => (f.id === id ? { ...f, file, url } : f));
+      bumpEpoch();
+      dispatch({ type: 'replaceFile', id, file, url });
+      if (item.kind === 'image') warmUploadCopies([file]);
+      return true;
+    },
+    [bumpEpoch, closeFileUndo],
   );
 
   const moveFile = useCallback(
     (id: string, toIndex: number) => {
+      closeFileUndo();
       bumpEpoch();
       dispatch({ type: 'moveFile', id, toIndex });
     },
-    [bumpEpoch],
+    [bumpEpoch, closeFileUndo],
   );
 
   const setPageCount = useCallback((id: string, pageCount: number) => {
@@ -540,6 +630,7 @@ export function SessionProvider({
   const dismissUndo = useCallback(() => setUndoSnapshot(null), [setUndoSnapshot]);
 
   const process = useCallback(async () => {
+    closeFileUndo();
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -583,7 +674,7 @@ export function SessionProvider({
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
     }
-  }, [fetchImpl, setUndoSnapshot, backupCurrent, bumpEpoch]);
+  }, [fetchImpl, setUndoSnapshot, backupCurrent, bumpEpoch, closeFileUndo]);
 
   /** Reads ONLY `files` with AI (one request) and merges the result into the current data. */
   const addPages = useCallback(
@@ -650,7 +741,7 @@ export function SessionProvider({
       if (current && !same) backupCurrent({ files: filesRef.current, kept: keptRef.current });
       revokeAll();
       setUndoSnapshot(null);
-      const items = toItems(result.originals);
+      const items = toImportedItems(result);
       bumpEpoch();
       dispatch({
         type: 'openImported',
@@ -774,6 +865,11 @@ export function SessionProvider({
       limits,
       addFiles,
       removeFile,
+      removeFiles,
+      fileUndo,
+      undoFileRemoval,
+      dismissFileUndo: closeFileUndo,
+      replaceFile,
       moveFile,
       setPageCount,
       editStudy,
@@ -801,6 +897,11 @@ export function SessionProvider({
       limits,
       addFiles,
       removeFile,
+      removeFiles,
+      fileUndo,
+      undoFileRemoval,
+      closeFileUndo,
+      replaceFile,
       moveFile,
       setPageCount,
       editStudy,

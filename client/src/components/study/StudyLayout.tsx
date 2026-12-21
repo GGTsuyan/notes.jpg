@@ -1,6 +1,7 @@
 import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import { MathText } from '../MathText';
 import { ICON_STROKE, textLink } from '../ui';
 
 /** Page frame shared by the flashcard and quiz sessions: back link, title, notes title. */
@@ -25,7 +26,9 @@ export function StudyLayout({
       <div className="mt-2 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
           <h1 className="text-title font-semibold">{title}</h1>
-          <p className="meta mt-1 break-words">{notesTitle}</p>
+          <p className="meta mt-1 break-words">
+            <MathText text={notesTitle} />
+          </p>
         </div>
         {aside}
       </div>

@@ -447,6 +447,53 @@ test.describe('study companion', () => {
     await expect(page.locator('#edit-card-f3-back')).toHaveValue('Inside the chloroplasts');
     await expect.poll(async () => (await readDraft(page))?.createdAt).toBe(CREATED);
 
+    // The restored originals (page-1.jpg, page-2.pdf inside the export) are matched to the pages
+    // by their place in the export, also after a reload (kept in IndexedDB).
+    const expectRestoredOriginals = async () => {
+      await page.getByRole('tab', { name: /Pages/ }).click();
+      if (mobile) await page.getByRole('button', { name: 'Photo', exact: true }).click();
+      await expect(page.getByText('Page 1 of 3')).toBeVisible();
+      const photo = page.getByRole('img', { name: 'Original of page 1' });
+      await expect(photo).toBeVisible();
+      expect(await photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+      await expect(page.getByText('Original photo not available in this session')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Next page' }).click();
+      await page.getByRole('button', { name: 'Next page' }).click();
+      await expect(page.getByText('Page 3 of 3')).toBeVisible();
+      const restoredPdfPage = page.getByRole('img', { name: 'Original of page 3' });
+      await expect(restoredPdfPage).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByText('Original photo not available in this session')).toHaveCount(0);
+    };
+    await expectRestoredOriginals();
+    // Wait until the restored originals, with their place in the export, are stored.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            new Promise<unknown>((resolve) => {
+              const open = indexedDB.open('notesjpg');
+              open.onerror = () => resolve(null);
+              open.onsuccess = () => {
+                const db = open.result;
+                const get = db.transaction('kv').objectStore('kv').get('originals');
+                get.onsuccess = () => {
+                  const items = (get.result as { items?: { importedIndex?: number }[] })?.items;
+                  resolve(items?.map((i) => i.importedIndex) ?? null);
+                  db.close();
+                };
+                get.onerror = () => {
+                  resolve(null);
+                  db.close();
+                };
+              };
+            }),
+        ),
+      )
+      .toEqual([1, 2]);
+    await page.reload();
+    await expect(page.getByLabel('Document title')).toHaveValue('Biology Notes');
+    await expectRestoredOriginals();
+
     // Progress is reattached (same createdAt → same set key), not reset.
     await page.getByRole('link', { name: 'Study', exact: true }).click();
     await expectHubProgress();
@@ -824,6 +871,117 @@ test.describe('study companion', () => {
     await expect(stat(activity, 'Focus sessions')).toHaveText('1');
     await expect(stat(activity, 'Focus minutes')).toHaveText('25');
     await expect(page.getByRole('button', { name: 'Start short break' })).toBeVisible();
+    errors.check();
+  });
+
+  test('math in choices renders in the quiz and fits the Review editor at 375px', async ({
+    page,
+  }, info) => {
+    const errors = watchErrors(page);
+    const nd = '$2^{\\text{nd}}$';
+    const choices = [
+      `${nd} right intercostal space`,
+      `${nd} left intercostal space`,
+      '$3^{\\text{rd}}$ left intercostal space',
+      '$5^{\\text{th}}$ intercostal space at midclavicular line',
+    ];
+    await page.setViewportSize({ width: 375, height: 812 });
+    await uploadAndProcess(page, {
+      ...journeyData(),
+      quiz: [
+        {
+          id: 'q1',
+          question: 'Where is the Aortic heart sound auscultated?',
+          choices,
+          answerIndex: 0,
+          explanation: `The aortic valve is heard best at the ${nd} right intercostal space.`,
+        },
+      ],
+    });
+
+    // Review → Quiz: choices with math show the rendered text ("2ⁿᵈ"), never the source,
+    // until one is tapped. Nothing scrolls sideways.
+    await page.getByRole('tab', { name: /Quiz/ }).click();
+    await page.getByRole('button', { name: /^Edit Question 1/ }).click();
+    const list = page.locator('#edit-question-q1-choice-0').locator('xpath=ancestor::ul[1]');
+    const shown = list.getByTestId('math-field-view');
+    await expect(shown).toHaveCount(4);
+    await expect(shown.first().locator('math')).toBeVisible();
+    // What is on screen (the source inputs are visually hidden until tapped).
+    const onScreen = () => list.evaluate((el) => (el as HTMLElement).innerText);
+    expect(await onScreen()).not.toMatch(/\$|\\text|preview/i);
+    await expect(list.locator('textarea:not(.sr-only)')).toHaveCount(0);
+    await expect(page.getByText(/Math is written as code here/)).toHaveCount(0);
+    const [viewBox, listBox] = [await shown.first().boundingBox(), await list.boundingBox()];
+    // The rendered text takes (nearly) the whole row: only the radio sits next to it.
+    expect(viewBox!.width).toBeGreaterThan(listBox!.width - 48);
+    await expect(page.getByRole('button', { name: 'Move choice 1 down' })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    // The footer status has a line of its own instead of a one-word column.
+    const status = page.getByTestId('save-status');
+    await expect(status).toHaveText('Changes are saved in this browser as you type.');
+    const statusBox = await status.boundingBox();
+    expect(statusBox!.width).toBeGreaterThanOrEqual(200);
+    expect(statusBox!.height).toBeLessThan(48); // one or two lines, not four
+    await shot(page, 'math-quiz-editor', info.project.name);
+
+    // Tapping a choice opens the source editor (same field, found by its label) with a preview.
+    await shown.first().click();
+    const field = page.getByLabel('Question 1 choice 1');
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue(choices[0]!);
+    await expect(page.locator('#edit-question-q1-choice-0-math math')).toBeVisible();
+    await expect(
+      page.getByText(/Math is written as code here; it shows as 2ⁿᵈ elsewhere/),
+    ).toBeVisible();
+    const fieldBox = await field.boundingBox();
+    expect(fieldBox!.width).toBeGreaterThan(listBox!.width - 48);
+    // Wrapped, not cut off: the box is as wide as its text.
+    expect(
+      await field.evaluate((el) => (el as HTMLTextAreaElement).scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(0);
+    await expect(shown).toHaveCount(3);
+    await expectNoHorizontalOverflow(page);
+    await shot(page, 'math-quiz-editor-editing', info.project.name);
+    await field.press('Escape');
+    await expect(shown).toHaveCount(4);
+    await expect(field).toBeFocused();
+    // Keyboard: Tab into a math field opens it with the caret at the end of the source.
+    await page.getByLabel('Choice 2 is correct').focus();
+    await page.keyboard.press('Tab');
+    const second = page.getByLabel('Question 1 choice 2');
+    await expect(second).toBeFocused();
+    await expect(shown).toHaveCount(3);
+    expect(
+      await second.evaluate((el) => {
+        const t = el as HTMLTextAreaElement;
+        return [t.selectionStart, t.selectionEnd, t.value.length];
+      }),
+    ).toEqual([choices[1]!.length, choices[1]!.length, choices[1]!.length]);
+    await page.keyboard.press('Escape');
+    expect(await onScreen()).not.toContain('$');
+
+    // Study → Quiz: rendered math, never the LaTeX source.
+    await page.goto('/study/quiz');
+    const group = page.getByRole('radiogroup');
+    await expect(group.locator('math')).toHaveCount(4);
+    await expect(group).not.toContainText('$');
+    await expect(group).not.toContainText('\\text');
+    await expect(page.getByRole('radio', { name: /right intercostal space/ })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    await shot(page, 'math-quiz-session', info.project.name);
+    await page.getByRole('radio', { name: /^2\s*nd\s+left intercostal space/ }).check();
+    await page.getByRole('button', { name: 'Check answer' }).click();
+    const feedback = page.getByTestId('quiz-feedback');
+    await expect(feedback.locator('math')).toHaveCount(1);
+    await expect(feedback).not.toContainText('$');
+    await expect(group).not.toContainText('\\text');
+    await page.getByRole('button', { name: 'See results' }).click();
+    const review = page.getByRole('region', { name: 'To go over' });
+    await expect(review.locator('dd math')).toHaveCount(2);
+    await expect(review).not.toContainText('$');
+    await expectNoHorizontalOverflow(page);
     errors.check();
   });
 

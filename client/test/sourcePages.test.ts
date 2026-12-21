@@ -1,6 +1,6 @@
 import type { StudyWarning } from '@notes-jpg/shared';
 import { describe, expect, it } from 'vitest';
-import type { UploadItem } from '../src/lib/files';
+import type { ImportedPosition, UploadItem } from '../src/lib/files';
 import {
   ITEM_SOURCE_UNAVAILABLE,
   matchOriginal,
@@ -124,14 +124,6 @@ describe('matchOriginal', () => {
     expect(matches.map((m) => m!.item)).toEqual([upload, kept]);
   });
 
-  it('does not match originals restored from an export (named page-N)', () => {
-    const restored = [makeItem('page-1.jpg'), pdf('page-2.pdf')];
-    expect(matchOriginals(pages('cells.jpg', 'lecture.pdf (page 1)'), [], restored)).toEqual([
-      null,
-      null,
-    ]);
-  });
-
   it('follows the light-copy rename of photos (photo.png sent as photo.jpg)', () => {
     const png = makeItem('photo.png', 'image/png');
     expect(describeMatches(matchOriginals(pages('photo.jpg'), [png], []))).toEqual(['photo.png#1']);
@@ -148,6 +140,166 @@ describe('matchOriginal', () => {
     expect(sourceDisplayName(long)).toBe(`${'x'.repeat(117)}…`);
     const item = makeItem('a<b>.jpg');
     expect(describeMatches(matchOriginals(pages('a‹b›.jpg'), [item], []))).toEqual(['a<b>.jpg#1']);
+  });
+});
+
+/** An original restored from an export: `page-N.<ext>`, marked with its place in it. */
+const restored = (index: number, total: number, kind: 'jpg' | 'png' | 'pdf' = 'jpg') => {
+  const type = kind === 'pdf' ? 'application/pdf' : kind === 'png' ? 'image/png' : 'image/jpeg';
+  const imported: ImportedPosition = { index, total };
+  return { ...makeItem(`page-${index}.${kind}`, type), imported };
+};
+
+describe('matchOriginals for originals restored from an export', () => {
+  it('maps photos to pages by their place in the export', () => {
+    const kept = [restored(1, 2), restored(2, 2, 'png')];
+    const list = pages('biology.jpg', 'chem.png');
+    expect(describeMatches(matchOriginals(list, [], kept))).toEqual([
+      'page-1.jpg#1',
+      'page-2.png#1',
+    ]);
+    // The same file name twice is still two files, matched in order.
+    const twice = pages('IMG.jpg', 'IMG.jpg');
+    expect(describeMatches(matchOriginals(twice, [], [restored(1, 2), restored(2, 2)]))).toEqual([
+      'page-1.jpg#1',
+      'page-2.jpg#1',
+    ]);
+  });
+
+  it('serves every page of a restored multi-page PDF by its page number', () => {
+    const kept = [restored(1, 3), restored(2, 3, 'pdf'), restored(3, 3, 'pdf')];
+    const list = pages(
+      'cover.jpg',
+      'lecture.pdf (page 1)',
+      'lecture.pdf (page 2)',
+      'lecture.pdf (page 3)',
+      'handout.pdf',
+    );
+    const matches = matchOriginals(list, [], kept);
+    expect(describeMatches(matches)).toEqual([
+      'page-1.jpg#1',
+      'page-2.pdf#1',
+      'page-2.pdf#2',
+      'page-2.pdf#3',
+      'page-3.pdf#1',
+    ]);
+    expect(matches.map((m) => m!.multiPage)).toEqual([false, true, true, true, false]);
+    expect(matchOriginal(list[2]!, 2, { pages: list, files: [], keptOriginals: kept })).toEqual({
+      item: kept[1],
+      pageNumber: 2,
+      multiPage: true,
+    });
+  });
+
+  it('tells two same-named multi-page PDFs apart', () => {
+    const kept = [restored(1, 2, 'pdf'), restored(2, 2, 'pdf')];
+    const list = pages('n.pdf (page 1)', 'n.pdf (page 2)', 'n.pdf (page 1)', 'n.pdf (page 2)');
+    expect(describeMatches(matchOriginals(list, [], kept))).toEqual([
+      'page-1.pdf#1',
+      'page-1.pdf#2',
+      'page-2.pdf#1',
+      'page-2.pdf#2',
+    ]);
+  });
+
+  it('matches nothing when the counts or kinds do not line up', () => {
+    const two = () => [restored(1, 2), restored(2, 2)];
+    // Three files read, two originals in the export.
+    expect(matchOriginals(pages('a.jpg', 'b.jpg', 'c.jpg'), [], two())).toEqual([null, null, null]);
+    // A photo where the pages say PDF.
+    expect(matchOriginals(pages('a.jpg', 'l.pdf (page 1)', 'l.pdf (page 2)'), [], two())).toEqual([
+      null,
+      null,
+      null,
+    ]);
+    // A PDF of known length that is too short for its pages.
+    const short = { ...restored(1, 1, 'pdf'), pageCount: 2 };
+    const three = pages('l.pdf (page 1)', 'l.pdf (page 2)', 'l.pdf (page 3)');
+    expect(matchOriginals(three, [], [short])).toEqual([null, null, null]);
+    // Pages the server can't have produced.
+    expect(matchOriginals(pages('l.pdf (page 2)'), [], [restored(1, 1, 'pdf')])).toEqual([null]);
+  });
+
+  it('leaves the pages of an omitted original unmatched without shifting the rest', () => {
+    // page-2 was too large to restore: the export held 3.
+    const kept = [restored(1, 3), restored(3, 3)];
+    expect(describeMatches(matchOriginals(pages('a.jpg', 'b.jpg', 'c.jpg'), [], kept))).toEqual([
+      'page-1.jpg#1',
+      null,
+      'page-3.jpg#1',
+    ]);
+    // Positions that don't fit the count: nothing is matched.
+    const unsure = [restored(1, 2), restored(3, 2)];
+    expect(matchOriginals(pages('a.jpg', 'b.jpg', 'c.jpg'), [], unsure)).toEqual([
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it('matches restored originals and pages added after reopening', () => {
+    const added = makeItem('week3.jpg');
+    const addedPdf = pdf('slides.pdf');
+    const kept = [restored(1, 2), restored(2, 2), added, addedPdf];
+    const names = [
+      'week1.jpg',
+      'week3.jpg',
+      'week3.jpg',
+      'slides.pdf (page 1)',
+      'slides.pdf (page 2)',
+    ];
+    // The first "week3.jpg" page came from the export, the second from the file added later.
+    expect(describeMatches(matchOriginals(pages(...names), [], kept))).toEqual([
+      'page-1.jpg#1',
+      'page-2.jpg#1',
+      'week3.jpg#1',
+      'slides.pdf#1',
+      'slides.pdf#2',
+    ]);
+    // One file more than the export and the added files account for: no restored original
+    // matches, and the same-named pages can't be told apart.
+    expect(describeMatches(matchOriginals(pages('x.jpg', ...names), [], kept))).toEqual([
+      null,
+      null,
+      null,
+      null,
+      'slides.pdf#1',
+      'slides.pdf#2',
+    ]);
+  });
+
+  it('never matches restored originals by their page-N names', () => {
+    expect(matchOriginals(pages('page-1.jpg'), [], [restored(1, 2), restored(2, 2)])).toEqual([
+      null,
+    ]);
+  });
+
+  it('reads records saved before originals were marked by their page-N names', () => {
+    const legacy = [makeItem('page-1.jpg'), pdf('page-2.pdf')];
+    const list = pages('cells.jpg', 'lecture.pdf (page 1)', 'lecture.pdf (page 2)');
+    expect(describeMatches(matchOriginals(list, [], legacy))).toEqual([
+      'page-1.jpg#1',
+      'page-2.pdf#1',
+      'page-2.pdf#2',
+    ]);
+    // With a page added later.
+    const added = [makeItem('page-1.jpg'), makeItem('page-2.jpg'), makeItem('extra.jpg')];
+    expect(
+      describeMatches(matchOriginals(pages('a.jpg', 'b.jpg', 'extra.jpg'), [], added)),
+    ).toEqual(['page-1.jpg#1', 'page-2.jpg#1', 'extra.jpg#1']);
+    // A gap (page-2 was omitted) or a missing last one: the counts don't add up.
+    const abc = pages('a.jpg', 'b.jpg', 'c.jpg');
+    const gap = [makeItem('page-1.jpg'), makeItem('page-3.jpg')];
+    expect(matchOriginals(abc, [], gap)).toEqual([null, null, null]);
+    const short = [makeItem('page-1.jpg'), makeItem('page-2.jpg')];
+    expect(matchOriginals(abc, [], short)).toEqual([null, null, null]);
+    // With uploads in the session, page-N names are just names.
+    const uploads = [makeItem('a.jpg')];
+    expect(
+      describeMatches(
+        matchOriginals(pages('a.jpg', 'page-1.jpg'), uploads, [makeItem('page-1.jpg')]),
+      ),
+    ).toEqual(['a.jpg#1', 'page-1.jpg#1']);
   });
 });
 

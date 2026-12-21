@@ -1,6 +1,6 @@
 /**
  * Math-heavy notes (D94): the Review page renders `$…$` / `$$…$$` as MathML (card previews and a
- * live preview under the field being edited, the field itself stays raw text) under the app's
+ * live preview under the field being edited, which is raw text while edited) under the app's
  * strict CSP, and the exported study site shows the equations offline.
  */
 import { mkdtempSync, readFileSync } from 'node:fs';
@@ -34,7 +34,7 @@ function collectErrors(page: Page): string[] {
   return errors;
 }
 
-test('Review renders equations as MathML and keeps the fields as raw text', async ({ page }, info) => {
+test('Review renders equations as MathML and edits them as raw text', async ({ page }, info) => {
   const errors = collectErrors(page);
   await seed(page);
   await page.goto('/review');
@@ -43,9 +43,15 @@ test('Review renders equations as MathML and keeps the fields as raw text', asyn
   const topicCard = page.getByRole('button', { name: /^Edit Topic 1/ });
   await expect(topicCard.locator('math').first()).toBeAttached();
   await topicCard.click();
-  // Topic summary editor: raw LaTeX in the field, the rendered preview under it.
+  // Topic summary editor: raw LaTeX in the field while editing, the rendered preview under it.
   const summary = page.locator('#edit-topic-t1-summary');
   await expect(summary).toHaveValue(/a = g\(\\sin\\theta - \\mu_k\\cos\\theta\)/);
+  // Until it is tapped the field shows the rendered text, not the source.
+  const shown = page.locator('#edit-topic-t1-summary-view');
+  await expect(shown.locator('math').first()).toBeVisible();
+  await expect(shown).not.toContainText('\\theta');
+  await shown.click();
+  await expect(summary).toBeFocused();
   const preview = page.locator(`#${await summary.getAttribute('id')}-math`);
   await expect(preview.locator('math').first()).toBeVisible();
   await expect(preview.locator('mfrac, msub').first()).toBeAttached();
@@ -54,8 +60,13 @@ test('Review renders equations as MathML and keeps the fields as raw text', asyn
   await page.getByRole('tab', { name: /Flashcards/ }).click();
   const quadratic = page.getByRole('button', { name: /^Edit Flashcard 2/ });
   await expect(quadratic.locator('math msqrt')).toBeAttached();
-  await expect(page.getByRole('button', { name: /^Edit Flashcard 4/ }).locator('math')).toHaveCount(0);
-  await page.screenshot({ path: `${SCREENSHOTS_DIR}${info.project.name}-math-review.png`, fullPage: true });
+  await expect(page.getByRole('button', { name: /^Edit Flashcard 4/ }).locator('math')).toHaveCount(
+    0,
+  );
+  await page.screenshot({
+    path: `${SCREENSHOTS_DIR}${info.project.name}-math-review.png`,
+    fullPage: true,
+  });
 
   // Editing: still the raw text; the preview follows as you type.
   await quadratic.click();
@@ -70,7 +81,11 @@ test('Review renders equations as MathML and keeps the fields as raw text', asyn
   expect(errors).toEqual([]);
 });
 
-test('the exported study site shows equations offline', async ({ page, browser, browserName }, info) => {
+test('the exported study site shows equations offline', async ({
+  page,
+  browser,
+  browserName,
+}, info) => {
   await seed(page);
   await page.goto('/export');
   await page.getByRole('radio', { name: /Interactive study site/ }).check();
@@ -80,7 +95,10 @@ test('the exported study site shows equations offline', async ({ page, browser, 
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'njpg-')), 'math.html');
   await download.saveAs(file);
 
-  const context = await browser.newContext({ viewport: page.viewportSize() ?? undefined, offline: true });
+  const context = await browser.newContext({
+    viewport: page.viewportSize() ?? undefined,
+    offline: true,
+  });
   try {
     const requests: string[] = [];
     context.on('request', (r) => requests.push(r.url()));
@@ -97,9 +115,13 @@ test('the exported study site shows equations offline', async ({ page, browser, 
     await expect(offline.locator('.topic-summary .math math').first()).toBeVisible();
     await expect(offline.locator('.topic-summary .math-display math')).toHaveCount(1);
     expect(await offline.locator('.math math').count()).toBeGreaterThan(10);
-    await offline.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true)));
+    await offline.evaluate(() =>
+      document.querySelectorAll('details').forEach((d) => (d.open = true)),
+    );
     await expect(offline.locator('.source-text mtable')).toHaveCount(1); // the matrix
-    await expect(offline.locator('.source-text').first()).toContainText('Price of the kit: $5 (₱280)');
+    await expect(offline.locator('.source-text').first()).toContainText(
+      'Price of the kit: $5 (₱280)',
+    );
     await offline.screenshot({
       path: `${SCREENSHOTS_DIR}${info.project.name}-math-study-site.png`,
       fullPage: true,

@@ -2,7 +2,14 @@ import { LIMITS, type Topic } from '@notes-jpg/shared';
 import { fieldId } from '../../lib/issues';
 import { useEditor } from './editorContext';
 import { cardGrid, ItemCard } from './ItemCard';
-import { AddButton, EmptyNote, RowActions, TextField } from './fields';
+import {
+  AddButton,
+  EmptyNote,
+  RowActions,
+  rowActionsPlacement,
+  rowWithActions,
+  TextField,
+} from './fields';
 
 export function TopicsEditor({ topics }: { topics: Topic[] }) {
   const { edit, newId, announce, focusField } = useEditor();
@@ -29,21 +36,24 @@ export function TopicsEditor({ topics }: { topics: Topic[] }) {
             meta={`${topic.keyPoints.length} key ${topic.keyPoints.length === 1 ? 'point' : 'points'}`}
             flagged={topic.title.trim() === '' || topic.keyPoints.some((p) => p.trim() === '')}
           >
-            <div className="flex items-start gap-2">
+            {/* Phones: the row buttons above the title, so the title keeps the full width. */}
+            <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-2 sm:grid-cols-[minmax(0,1fr)_auto]">
               <TextField
                 id={fieldId.topicTitle(topic.id)}
                 label={`Topic ${i + 1} title`}
                 hideLabel
                 errorName="Topic title"
                 placeholder="Topic title"
+                multiline
+                singleLine
                 value={topic.title}
                 maxLength={LIMITS.title}
                 required
                 onChange={(title) => edit({ type: 'updateTopic', id: topic.id, title })}
                 inputClassName="text-body font-semibold tracking-tight"
-                className="flex-1"
               />
               <RowActions
+                className="order-first -mt-1 justify-self-end sm:order-none sm:mt-0"
                 name={`topic ${i + 1}`}
                 index={i}
                 count={topics.length}
@@ -97,7 +107,7 @@ function KeyPoints({ topic }: { topic: Topic }) {
         <ul aria-labelledby={`edit-topic-${topic.id}-points`} className="mt-1 space-y-0.5">
           {points.map((point, pi) => (
             // Index keys: key points are plain strings without ids.
-            <li key={pi} className="group/row flex items-start gap-3">
+            <li key={pi} className={`${rowWithActions} sm:gap-x-3`}>
               <span
                 aria-hidden="true"
                 className="mt-[1.05rem] size-1 shrink-0 rounded-full bg-ink-subtle"
@@ -115,9 +125,9 @@ function KeyPoints({ topic }: { topic: Topic }) {
                 onChange={(text) =>
                   edit({ type: 'updateKeyPoint', topicId: topic.id, index: pi, text })
                 }
-                className="flex-1"
               />
               <RowActions
+                className={rowActionsPlacement}
                 name={`key point ${pi + 1}`}
                 index={pi}
                 count={points.length}

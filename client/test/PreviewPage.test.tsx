@@ -115,7 +115,7 @@ describe('PreviewPage', () => {
     expect(screen.getByRole('button', { name: 'View a.jpg larger' })).toHaveFocus();
   });
 
-  it('removes several pages in Select mode after confirming', async () => {
+  it('removes several pages in Select mode at once (with Undo instead of a confirmation)', async () => {
     const user = userEvent.setup();
     renderApp('/preview', { initialState: { files: threeFiles() } });
     await user.click(screen.getByRole('button', { name: 'Select' }));
@@ -125,16 +125,9 @@ describe('PreviewPage', () => {
     expect(screen.getByTestId('select-count')).toHaveTextContent('2 of 3 selected');
 
     await user.click(screen.getByRole('button', { name: 'Remove selected (2)' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Remove 2 pages?');
-    // Keep cancels without removing anything.
-    expect(screen.getByRole('button', { name: 'Keep' })).toHaveFocus();
-    await user.click(screen.getByRole('button', { name: 'Keep' }));
-    expect(pageNames()).toHaveLength(3);
-
-    await user.click(screen.getByRole('button', { name: 'Remove selected (2)' }));
-    await user.click(screen.getByRole('button', { name: 'Remove' }));
     expect(pageNames()).toEqual(['Page 1 of 1: b.png']);
     expect(screen.getByText('2 pages removed.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Select' })).toHaveFocus();
     expect(screen.getByRole('button', { name: 'Process notes' })).toBeInTheDocument();

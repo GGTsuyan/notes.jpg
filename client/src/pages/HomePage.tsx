@@ -6,7 +6,8 @@ import { ErrorList } from '../components/ErrorList';
 import { ICON_STROKE, smallGhostButton, smallSecondaryButton, textLink } from '../components/ui';
 import { ApiError } from '../lib/api';
 import { OPEN_FILE_ACCEPT, splitExports } from '../lib/exportFiles';
-import { validateFiles } from '../lib/validation';
+import { useSerialAdd } from '../lib/useSerialAdd';
+import { validateFilesAsync } from '../lib/validation';
 import { useSession, type ImportResult, type OpenOutcome } from '../state/context';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -37,6 +38,7 @@ export function HomePage() {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const openInputRef = useRef<HTMLInputElement>(null);
+  const queueAdd = useSerialAdd(state.files.map((f) => f.file));
 
   const goToReview = (filename: string, outcome: OpenOutcome) =>
     navigate('/review', { state: { opened: { filename, ...outcome } } });
@@ -85,27 +87,25 @@ export function HomePage() {
     goToReview(preview.file.name, applyImport(preview.result, preview.file.name));
   };
 
-  const handleFiles = async (incoming: File[]) => {
-    // A notes.jpg export (or .html/.zip/.json) dropped here is opened, never sent to the AI.
-    const { exports, pages } = await splitExports(incoming);
-    if (exports.length === 1 && pages.length === 0) {
-      await requestOpen(exports[0]!);
-      return;
-    }
-    const exportProblems = exports.map(
-      (f) => `${f.name} is a notes.jpg file. Open it on its own with “Open a notes.jpg file”.`,
-    );
-    const { accepted, errors: problems } = validateFiles(
-      pages,
-      state.files.map((f) => f.file),
-      limits,
-    );
-    addFiles(accepted);
-    setErrors([...exportProblems, ...problems]);
-    if (problems.length === 0 && exportProblems.length === 0 && accepted.length > 0) {
-      navigate('/preview');
-    }
-  };
+  const handleFiles = (incoming: File[]) =>
+    queueAdd(async (existing) => {
+      // A notes.jpg export (or .html/.zip/.json) dropped here is opened, never sent to the AI.
+      const { exports, pages } = await splitExports(incoming);
+      if (exports.length === 1 && pages.length === 0) {
+        await requestOpen(exports[0]!);
+        return [];
+      }
+      const exportProblems = exports.map(
+        (f) => `${f.name} is a notes.jpg file. Open it on its own with “Open a notes.jpg file”.`,
+      );
+      const { accepted, errors: problems } = await validateFilesAsync(pages, existing, limits);
+      addFiles(accepted);
+      setErrors([...exportProblems, ...problems]);
+      if (problems.length === 0 && exportProblems.length === 0 && accepted.length > 0) {
+        navigate('/preview');
+      }
+      return accepted.map((a) => a.file);
+    });
 
   const fileCount = state.files.length;
 

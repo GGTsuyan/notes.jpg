@@ -8,6 +8,25 @@ export interface UploadItem {
   url: string;
   /** PDF page count once the thumbnail has been rendered (undefined for images / not yet known). */
   pageCount?: number;
+  /**
+   * Set on originals restored from an export (`originals/page-N.<ext>`): `index` is that N (the
+   * file's 1-based position in the exported list) and `total` the number of originals the export
+   * held, including any that were too large to restore. See `matchOriginals`.
+   */
+  imported?: ImportedPosition;
+}
+
+export interface ImportedPosition {
+  index: number;
+  total: number;
+}
+
+/** The N of an original restored from an export (`page-N.jpg|png|pdf`), or null. */
+export function importedNameIndex(name: string): number | null {
+  const m = /^page-(\d{1,4})\.(?:jpg|png|pdf)$/.exec(name);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return n >= 1 ? n : null;
 }
 
 const EXT_KIND: Record<string, UploadKind> = {

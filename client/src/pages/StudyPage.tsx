@@ -3,6 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router';
 import { FocusTimer } from '../components/FocusTimer';
+import { MathText } from '../components/MathText';
 import {
   dangerButton,
   ICON_STROKE,
@@ -65,7 +66,9 @@ export function StudyPage() {
         Back to review
       </Link>
       <h1 className="mt-2 text-title font-semibold">Study</h1>
-      <p className="meta mt-1 break-words">{data.title}</p>
+      <p className="meta mt-1 break-words">
+        <MathText text={data.title} />
+      </p>
 
       {!saved ? (
         <p role="alert" className="notice notice-warn mt-4">
@@ -161,7 +164,9 @@ export function StudyPage() {
                     key={t.topicId ?? 'none'}
                     className="flex flex-wrap items-baseline gap-x-3 py-2.5"
                   >
-                    <span className="min-w-0 flex-1 text-ui text-ink">{t.title}</span>
+                    <span className="min-w-0 flex-1 text-ui break-words text-ink">
+                      <MathText text={t.title} />
+                    </span>
                     <span className="text-small text-ink-subtle">
                       {[
                         t.learningCards > 0

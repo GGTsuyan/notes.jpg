@@ -2,7 +2,16 @@ import { LIMITS, type QuizQuestion, type Topic } from '@notes-jpg/shared';
 import { fieldId } from '../../lib/issues';
 import { useEditor } from './editorContext';
 import { cardGrid, ItemCard } from './ItemCard';
-import { AddButton, EmptyNote, ItemNumber, RowActions, TextField, TopicSelect } from './fields';
+import {
+  AddButton,
+  EmptyNote,
+  ItemNumber,
+  RowActions,
+  rowActionsPlacement,
+  rowWithActions,
+  TextField,
+  TopicSelect,
+} from './fields';
 
 export function QuizEditor({ quiz, topics }: { quiz: QuizQuestion[]; topics: Topic[] }) {
   const { edit, newId, announce, focusField } = useEditor();
@@ -97,12 +106,14 @@ function Choices({ question: q, number }: { question: QuizQuestion; number: numb
       <legend className="text-micro font-medium text-ink-subtle">
         Choices <span className="font-normal">· select the correct answer</span>
       </legend>
-      <ul className="mt-1 space-y-0.5">
+      <ul className="mt-1 space-y-1 sm:space-y-0.5">
         {q.choices.map((choice, ci) => {
           const correct = ci === q.answerIndex;
           return (
             // Index keys: choices are plain strings without ids.
-            <li key={ci} className="group/row flex items-start gap-2">
+            // Phones: the choice text takes the full width (and wraps); the row buttons sit under
+            // it. From `sm` up they share the row, as before.
+            <li key={ci} className={rowWithActions}>
               <input
                 type="radio"
                 name={`answer-${q.id}`}
@@ -120,16 +131,18 @@ function Choices({ question: q, number }: { question: QuizQuestion; number: numb
                 hideLabel
                 errorName="Choice"
                 placeholder={`Choice ${ci + 1}`}
+                multiline
+                singleLine
                 value={choice}
                 maxLength={LIMITS.shortText}
                 required
                 onChange={(text) =>
                   edit({ type: 'updateChoice', questionId: q.id, index: ci, text })
                 }
-                inputClassName={`text-ui ${correct ? 'font-medium text-ink' : 'text-ink-muted'}`}
-                className="flex-1"
+                inputClassName={`text-ui leading-relaxed ${correct ? 'font-medium text-ink' : 'text-ink-muted'}`}
               />
               <RowActions
+                className={rowActionsPlacement}
                 name={`choice ${ci + 1}`}
                 index={ci}
                 count={count}

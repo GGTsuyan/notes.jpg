@@ -1,10 +1,13 @@
-import type { MindMapNode, StudyData } from '@notes-jpg/shared';
+import { mathToPlainText, type MindMapNode, type StudyData } from '@notes-jpg/shared';
 import { fieldId, type ReviewSection } from './issues';
 
 /**
  * Local search over the notes set (no network, never triggers processing). The index is built once
  * per StudyData object (memoised by the caller); each query is a linear scan over plain strings,
  * which is instant for the schema's caps (a few thousand short strings at most).
+ *
+ * Math is indexed and shown as readable text ({@link mathToPlainText}): a result never shows
+ * `$2^{\text{nd}}$`, it shows "2ⁿᵈ", and typing "2nd" finds it ({@link foldForSearch}).
  */
 
 export type SearchKind =
@@ -27,8 +30,9 @@ export interface SearchEntry {
   fieldId: string;
   /** Where it is, e.g. "Flashcard 3" or "Page 2". */
   where: string;
+  /** Readable text (math as Unicode, whitespace collapsed). */
   text: string;
-  /** Lower-cased `text`, precomputed. */
+  /** `text` folded by {@link foldForSearch}, precomputed (same length as `text`). */
   haystack: string;
 }
 
@@ -47,9 +51,32 @@ function entry(
   where: string,
   text: string,
 ): SearchEntry | null {
-  const clean = text.replace(/\s+/g, ' ').trim();
+  const clean = mathToPlainText(text).replace(/\s+/g, ' ').trim();
   if (!clean) return null;
-  return { kind, section, fieldId: id, where, text: clean, haystack: clean.toLowerCase() };
+  return { kind, section, fieldId: id, where, text: clean, haystack: foldForSearch(clean) };
+}
+
+const foldCache = new Map<string, string>();
+
+/**
+ * Lower-cases and folds compatibility characters to their plain form ("2ⁿᵈ" → "2nd", "H₂O" →
+ * "h2o", "x²" → "x2"), one character for one character so match positions in the folded text
+ * are the same in the original text. Characters whose plain form is longer stay as they are.
+ */
+export function foldForSearch(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    let folded = foldCache.get(ch);
+    if (folded === undefined) {
+      const lower = ch.toLowerCase();
+      const plain = lower.normalize('NFKC').toLowerCase();
+      folded = plain.length === 1 ? plain : lower.length === 1 ? lower : ch;
+      foldCache.set(ch, folded);
+    }
+    out += folded;
+  }
+  return out;
 }
 
 export function buildSearchIndex(data: StudyData): SearchEntry[] {
@@ -101,7 +128,7 @@ export function searchIndex(
   query: string,
   limit = 50,
 ): SearchResult[] {
-  const q = query.replace(/\s+/g, ' ').trim().toLowerCase();
+  const q = foldForSearch(query.replace(/\s+/g, ' ').trim());
   if (q.length < 2) return [];
   const results: SearchResult[] = [];
   for (const e of index) {

@@ -77,13 +77,54 @@ describe('writeZip', () => {
     expect(() => writeZip(ENTRIES, { level: 10 })).toThrow(ZipError);
   });
 
-  it('encodes DOS timestamps', () => {
-    const d = new Date(2026, 11, 15, 13, 45, 31);
+  it('encodes DOS timestamps in UTC', () => {
+    const d = new Date(Date.UTC(2026, 11, 15, 13, 45, 31));
     expect(dosDateTime(d)).toEqual({
       time: (13 << 11) | (45 << 5) | 15,
       date: (46 << 9) | (12 << 5) | 15,
     });
-    expect(dosDateTime(new Date(1970, 0, 1))).toEqual({ time: 0, date: 33 });
+    // 23:30 UTC is already the next day in Manila — the stamp must still say the 15th.
+    expect(dosDateTime(new Date('2026-12-15T23:30:00Z'))).toEqual({
+      time: (23 << 11) | (30 << 5),
+      date: (46 << 9) | (12 << 5) | 15,
+    });
+    expect(dosDateTime(new Date(Date.UTC(1970, 0, 1)))).toEqual({ time: 0, date: 33 });
+  });
+
+  it('writes the same bytes whatever the machine time zone is', () => {
+    // A child process per zone: TZ is read once at startup, so it can't be toggled in-process.
+    const zipUrl = new URL('../src/exports/zip.ts', import.meta.url).href;
+    const script = `
+      const { writeZip } = await import(${JSON.stringify(zipUrl)});
+      const zip = writeZip([{ name: 'a.txt', data: Buffer.from('hello') }], {
+        date: new Date('2026-12-15T23:30:00Z'),
+      });
+      process.stdout.write(zip.toString('hex'));
+    `;
+    const hex = (tz: string) => {
+      const r = spawnSync(
+        process.execPath,
+        ['--import', 'tsx', '--input-type=module', '-e', script],
+        {
+          encoding: 'utf8',
+          env: { ...process.env, TZ: tz },
+          timeout: 60_000,
+          windowsHide: true,
+        },
+      );
+      expect(r.stderr).toBe('');
+      expect(r.status).toBe(0);
+      return r.stdout;
+    };
+    const utc = hex('UTC');
+    expect(utc.length).toBeGreaterThan(0);
+    expect(hex('Asia/Manila')).toBe(utc);
+    expect(hex('America/Los_Angeles')).toBe(utc);
+    expect(utc).toBe(
+      writeZip([{ name: 'a.txt', data: Buffer.from('hello') }], {
+        date: new Date('2026-12-15T23:30:00Z'),
+      }).toString('hex'),
+    );
   });
 });
 

@@ -34,6 +34,22 @@ describe('originalsStore', () => {
     expect(restored.files[0]!.url).toMatch(/^blob:/);
   });
 
+  it('keeps the place of originals restored from an export, and reads older records', () => {
+    const imported = { ...makeItem('page-2.jpg'), imported: { index: 2, total: 3 } };
+    const record = toOriginalsRecord([], [imported, makeItem('added.jpg')], 'set-1');
+    expect(record.items[0]).toMatchObject({ importedIndex: 2, importedTotal: 3 });
+    expect(record.items[1]).not.toHaveProperty('importedIndex');
+    const parsed = parseOriginalsRecord(record)!;
+    const { keptOriginals } = fromOriginalsRecord(parsed);
+    expect(keptOriginals[0]!.imported).toEqual({ index: 2, total: 3 });
+    expect(keptOriginals[1]!.imported).toBeUndefined();
+    // A record saved before the marker existed still loads, unmarked.
+    const { importedIndex: _i, importedTotal: _t, ...legacyEntry } = record.items[0]!;
+    const legacy = parseOriginalsRecord({ ...record, items: [legacyEntry] })!;
+    expect(legacy.items).toHaveLength(1);
+    expect(fromOriginalsRecord(legacy).keptOriginals[0]!.imported).toBeUndefined();
+  });
+
   it('rebuilds a File from a plain Blob (what some browsers hand back)', () => {
     const record = toOriginalsRecord([makeItem('a.jpg')], [], null);
     record.items[0]!.blob = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' });

@@ -1,7 +1,15 @@
-import type { Topic } from '@notes-jpg/shared';
+import { hasMath, mathToPlainText, splitMath, latexToUnicode, type Topic } from '@notes-jpg/shared';
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { MathPreview } from '../MathText';
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
+import { MathPreview, MathText } from '../MathText';
 import { ICON_STROKE } from '../ui';
 import { useEditor } from './editorContext';
 
@@ -58,15 +66,32 @@ export function TextField({
   const empty = required && value.trim() === '';
   const showError = empty && (edited || revealIssues);
   const errorId = `${id}-error`;
-  const ref = useRef<HTMLTextAreaElement>(null);
+  const ref = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
+
+  // Fields with math show the rendered text ("2ⁿᵈ") until they are focused; the raw source is
+  // only shown while editing. The input stays in the DOM (visually hidden) with the same id, so
+  // Tab, labels and `focusField` keep working. Escape goes back to the rendered view.
+  const math = useMemo(() => hasMath(value), [value]);
+  const [focused, setFocused] = useState(false);
+  const [escaped, setEscaped] = useState(false);
+  const editing = focused && !escaped;
+  const rendered = math && !editing;
+  const spokenId = `${id}-spoken`;
+  const hintId = `${id}-hint`;
+  const example = useMemo(() => (math ? mathExample(value) : ''), [math, value]);
 
   // Auto-grow textareas where `field-sizing: content` isn't supported.
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!multiline || supportsFieldSizing || !el) return;
+    if (!multiline || supportsFieldSizing || !el || rendered) return;
     el.style.height = 'auto';
     if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight + 1}px`;
-  }, [value, multiline]);
+  }, [value, multiline, rendered]);
+
+  const describedBy =
+    [showError ? errorId : null, math ? spokenId : null, math && editing ? hintId : null]
+      .filter(Boolean)
+      .join(' ') || undefined;
 
   const common = {
     id,
@@ -74,12 +99,45 @@ export function TextField({
     maxLength,
     placeholder,
     'aria-invalid': showError || undefined,
-    'aria-describedby': showError ? errorId : undefined,
-    className: `field ${variant === 'quiet' ? 'field-quiet' : ''} ${inputClassName}`,
+    'aria-describedby': describedBy,
+    className: `field ${variant === 'quiet' ? 'field-quiet' : ''} ${inputClassName} ${
+      rendered ? 'sr-only' : ''
+    }`,
+    onFocus: (e: FocusEvent<HTMLTextAreaElement | HTMLInputElement>) => {
+      setEscaped(false);
+      setFocused(true);
+      if (math && !focused) {
+        // Opened from the rendered view: caret at the end of the source (unless the whole text
+        // was just selected, e.g. by select-all before focusing).
+        const el = e.currentTarget;
+        const end = el.value.length;
+        if (!(el.selectionStart === 0 && el.selectionEnd === end)) el.setSelectionRange(end, end);
+      }
+    },
+    onBlur: () => {
+      setFocused(false);
+      setEscaped(false);
+    },
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>) => {
+    // Keys that confirm or cancel an IME composition (Escape, Enter) belong to the IME.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Escape' && math && editing) {
+      e.preventDefault();
+      setEscaped(true);
+      return;
+    }
+    if (escaped && (e.key === 'Enter' || e.key === ' ' || e.key === 'F2')) {
+      e.preventDefault();
+      setEscaped(false);
+      return;
+    }
+    if (singleLine && e.key === 'Enter') e.preventDefault();
   };
 
   return (
-    <div className={`min-w-0 ${className}`}>
+    <div className={`relative min-w-0 ${className}`}>
       <label htmlFor={id} className={hideLabel ? 'sr-only' : 'label block'}>
         {label}
       </label>
@@ -88,24 +146,57 @@ export function TextField({
           ref={ref}
           rows={1}
           {...common}
-          onKeyDown={singleLine ? (e) => e.key === 'Enter' && e.preventDefault() : undefined}
+          onKeyDown={onKeyDown}
           onChange={(e) => {
             setEdited(true);
+            setEscaped(false);
             onChange(singleLine ? e.target.value.replace(/\s*\n+\s*/g, ' ') : e.target.value);
           }}
           className={`${common.className} resize-none overflow-hidden [field-sizing:content]`}
         />
       ) : (
         <input
+          ref={ref}
           type="text"
           {...common}
+          onKeyDown={onKeyDown}
           onChange={(e) => {
             setEdited(true);
+            setEscaped(false);
             onChange(e.target.value);
           }}
         />
       )}
-      {variant === 'line' ? <MathPreview text={value} id={`${id}-math`} /> : null}
+      {rendered ? (
+        // Pointer users tap the rendered text to edit; keyboard and screen reader users reach
+        // the (visually hidden) input itself, which describes the rendered text.
+        <div
+          aria-hidden="true"
+          data-testid="math-field-view"
+          id={`${id}-view`}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => ref.current?.focus()}
+          className={`field ${variant === 'quiet' ? 'field-quiet' : ''} ${inputClassName} math-field-view cursor-text whitespace-pre-wrap ${
+            focused ? '!border-ink' : ''
+          }`}
+          title="Tap to edit"
+        >
+          <MathText text={value} />
+        </div>
+      ) : null}
+      {math ? (
+        <span id={spokenId} className="sr-only">
+          {`Shows as: ${mathToPlainText(value)}`}
+        </span>
+      ) : null}
+      {math && editing ? (
+        <p id={hintId} className="mt-1 text-micro text-ink-subtle">
+          {example
+            ? `Math is written as code here; it shows as ${example} elsewhere.`
+            : 'Math is written as code here; it shows formatted elsewhere.'}
+        </p>
+      ) : null}
+      {variant === 'line' && editing ? <MathPreview text={value} id={`${id}-math`} /> : null}
       {showError ? (
         <p id={errorId} className="mt-1 text-small text-danger">
           {errorName ?? label} can’t be empty.
@@ -113,6 +204,14 @@ export function TextField({
       ) : null}
     </div>
   );
+}
+
+/** A short Unicode rendering of the first math span ("2ⁿᵈ"), or '' when it would be long. */
+function mathExample(text: string): string {
+  const seg = splitMath(text).find((s) => s.kind === 'math');
+  if (!seg || seg.kind !== 'math') return '';
+  const shown = latexToUnicode(seg.tex).trim();
+  return shown.length > 0 && shown.length <= 12 && !shown.includes('\\') ? shown : '';
 }
 
 interface RowActionsProps {
@@ -132,7 +231,20 @@ interface RowActionsProps {
    * row's button (or the opposite one at the ends) so repeated keyboard moves keep working.
    */
   buttonIds: (index: number) => string;
+  /** Extra classes for the button group (e.g. {@link rowActionsPlacement}). */
+  className?: string;
 }
+
+/**
+ * A list row of [marker, field, row buttons]. On phones the field keeps the full width (long
+ * choices and key points wrap instead of being cut off) and the buttons go under it, at the
+ * right; from `sm` up the buttons sit at the end of the row. Use with {@link rowActionsPlacement}.
+ */
+export const rowWithActions =
+  'group/row grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 sm:grid-cols-[auto_minmax(0,1fr)_auto]';
+/** Puts {@link RowActions} under the field on phones, at the end of the row from `sm` up. */
+export const rowActionsPlacement =
+  'col-start-2 -mt-0.5 justify-self-end sm:col-start-3 sm:row-start-1 sm:mt-0';
 
 export function RowActions({
   name,
@@ -144,6 +256,7 @@ export function RowActions({
   quiet = false,
   size = 'md',
   buttonIds,
+  className = '',
 }: RowActionsProps) {
   const { focusField } = useEditor();
   const moveBy = (delta: -1 | 1) => {
@@ -157,7 +270,7 @@ export function RowActions({
   const iconSize = size === 'sm' ? 15 : 16;
   return (
     <div
-      className={`flex shrink-0 items-center ${
+      className={`flex shrink-0 items-center ${className} ${
         quiet
           ? 'transition-opacity duration-150 pointer-fine:opacity-0 pointer-fine:group-focus-within/row:opacity-100 pointer-fine:group-hover/row:opacity-100'
           : ''
@@ -251,7 +364,7 @@ export function TopicSelect({ id, value, topics, onChange }: TopicSelectProps) {
         <option value="">None</option>
         {topics.map((t, i) => (
           <option key={t.id} value={t.id}>
-            {t.title.trim() || `Untitled topic ${i + 1}`}
+            {mathToPlainText(t.title).trim() || `Untitled topic ${i + 1}`}
           </option>
         ))}
       </select>

@@ -118,6 +118,8 @@ function Branch({
           hideLabel
           errorName="Branch label"
           placeholder="Branch label"
+          multiline
+          singleLine
           value={node.label}
           maxLength={LIMITS.label}
           required

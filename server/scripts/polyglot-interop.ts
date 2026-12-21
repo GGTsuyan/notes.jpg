@@ -7,7 +7,7 @@
  *         · Microsoft Edge (channel msedge) · Google Chrome (channel chrome)
  *   PDF   pdf.js · pdf-lib · Edge PDF viewer (headed) · Chrome PDF viewer (headed)
  *   ZIP   own reader · Python zipfile · .NET ZipFile · tar.exe · Explorer Shell (list + CopyHere)
- *         · 7-Zip (if installed)
+ *         · 7-Zip (if installed) · Info-ZIP unzip (non-Windows, if installed)
  *
  * Checks that need something that isn't installed are SKIPPED with a reason; any FAIL exits 1.
  * Screenshots go to e2e/screenshots/polyglot-*.png. Temp files live under os.tmpdir() (short
@@ -253,8 +253,9 @@ async function exerciseGuide(page: Page, run: GuideRun, url: string, shot: strin
     () =>
       Array.from(document.body.children).filter(
         (el) =>
-          !/^(notesjpg-root|notesjpg-style|notesjpg-data|notesjpg-math|notesjpg-app)$/.test(el.id) &&
-          !/^(META|TITLE)$/.test(el.tagName),
+          !/^(notesjpg-root|notesjpg-style|notesjpg-data|notesjpg-math|notesjpg-app)$/.test(
+            el.id,
+          ) && !/^(META|TITLE)$/.test(el.tagName),
       ).length,
   );
   assert(stray === 0, `${stray} stray elements`);
@@ -491,6 +492,19 @@ await check('ZIP', 'Windows tar.exe (bsdtar/libarchive)', async () => {
   assert(r.status === 0, r.stderr);
   return compareExtracted(out, 'tar');
 });
+// Off Windows: Info-ZIP unzip (if installed) extracts the copy the check below inspects.
+let unzipDir: string | null = null;
+await check('ZIP', 'Info-ZIP unzip', async () => {
+  if (process.platform === 'win32') return 'SKIP: Windows (tar.exe covers extraction)';
+  const version = run('unzip', ['-v']);
+  if (version.error || version.status !== 0) return 'SKIP: unzip not installed';
+  const out = extractDir('unzip');
+  const r = run('unzip', ['-qq', '-o', zipPath, '-d', out]);
+  assert(r.status === 0, `unzip exit ${r.status}: ${(r.stderr || r.stdout).trim()}`);
+  const detail = compareExtracted(out, 'unzip');
+  unzipDir = out;
+  return detail;
+});
 await check('ZIP', 'Explorer Shell.Application (zipfldr)', async () => {
   if (process.platform !== 'win32') return 'SKIP: not Windows';
   const list = powershell(
@@ -522,7 +536,12 @@ await check('ZIP', '7-Zip', async () => {
   return compareExtracted(out, '7-Zip');
 });
 await check('ZIP', 'extracted study-guide.html + reviewer.pdf valid', async () => {
-  const dir = path.join(work, 'tar');
+  // Windows: the files tar.exe extracted. Elsewhere: the files unzip extracted; with no
+  // extractor this is a SKIP (never a PASS on files nobody extracted).
+  let dir: string;
+  if (process.platform === 'win32') dir = path.join(work, 'tar');
+  else if (unzipDir) dir = unzipDir;
+  else return 'SKIP: no ZIP extractor ran on this machine (install unzip)';
   const html = readFileSync(path.join(dir, 'study-guide.html'));
   const embedded = extractEmbeddedStudyData(html);
   assert(embedded?.title === data.title, 'study-guide.html data');

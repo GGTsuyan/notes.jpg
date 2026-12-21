@@ -1,6 +1,7 @@
-import { countMindMapNodes, type MindMapNode } from '@notes-jpg/shared';
+import { countMindMapNodes, mathToPlainText, type MindMapNode } from '@notes-jpg/shared';
 import { Maximize, Minus, Plus, RotateCcw } from 'lucide-react';
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -22,10 +23,19 @@ import {
   zoomView,
   type ViewBox,
 } from '../../lib/mindMapLayout';
+import { MathText } from '../MathText';
 import { ICON_STROKE, iconButton, smallGhostButton, smallSecondaryButton } from '../ui';
 
 /** Maps with more nodes than this open with deep branches folded. */
 const LARGE_MAP = 40;
+
+/**
+ * A label as one line of readable text. SVG text and aria-labels can't show MathML, so math is
+ * shown as Unicode ("2ⁿᵈ intercostal space", not "$2^{\text{nd}}$ intercostal space").
+ */
+function plainLabel(label: string): string {
+  return mathToPlainText(label).replace(/\s+/g, ' ').trim();
+}
 
 /**
  * Interactive, read-only mind map (the outline editor stays the place to edit). SVG with a
@@ -250,13 +260,14 @@ export function MindMapView({
         })}
         {layout.nodes.map((n) => {
           const isSel = n.id === selected;
+          const label = plainLabel(n.label);
           return (
             <g
               key={n.id}
               transform={`translate(${n.x} ${n.y})`}
               role="button"
               tabIndex={0}
-              aria-label={`${n.label}${n.childCount > 0 ? `, ${n.childCount} ${n.childCount === 1 ? 'branch' : 'branches'}${n.collapsed ? ', folded' : ''}` : ''}`}
+              aria-label={`${label}${n.childCount > 0 ? `, ${n.childCount} ${n.childCount === 1 ? 'branch' : 'branches'}${n.collapsed ? ', folded' : ''}` : ''}`}
               aria-pressed={isSel}
               className="cursor-pointer outline-none [&:focus-visible>rect]:stroke-ink [&:focus-visible>rect]:stroke-2"
               onClick={() => {
@@ -292,8 +303,8 @@ export function MindMapView({
                 dominantBaseline="central"
                 className={`text-[13px] ${isSel ? 'fill-paper' : 'fill-ink'} ${n.depth === 0 ? 'font-semibold' : ''}`}
               >
-                {truncateLabel(n.label, n.childCount > 0 ? 22 : 26)}
-                <title>{n.label}</title>
+                {truncateLabel(label, n.childCount > 0 ? 22 : 26)}
+                <title>{label}</title>
               </text>
               {n.childCount > 0 ? (
                 <g
@@ -326,13 +337,25 @@ export function MindMapView({
         {selectedNode ? (
           <div className="panel p-4">
             <p className="text-micro text-ink-subtle">
-              {pathTo(root, selectedNode.id).slice(0, -1).join(' › ') || 'Central idea'}
+              {pathTo(root, selectedNode.id)
+                .slice(0, -1)
+                .map((step, i) => (
+                  <Fragment key={i}>
+                    {i > 0 ? ' › ' : null}
+                    <MathText text={step} />
+                  </Fragment>
+                ))}
+              {selectedNode.id === root.id ? 'Central idea' : null}
             </p>
-            <p className="mt-1 text-heading font-semibold break-words">{selectedNode.label}</p>
+            <p className="mt-1 text-heading font-semibold break-words">
+              <MathText text={selectedNode.label} />
+            </p>
             {selectedNode.children.length > 0 ? (
               <ul className="mt-2 list-disc space-y-0.5 pl-5 text-small text-ink-muted">
                 {selectedNode.children.map((c) => (
-                  <li key={c.id}>{c.label}</li>
+                  <li key={c.id} className="break-words">
+                    <MathText text={c.label} />
+                  </li>
                 ))}
               </ul>
             ) : (

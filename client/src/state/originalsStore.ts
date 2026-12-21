@@ -22,6 +22,9 @@ export interface StoredOriginal {
   type: string;
   lastModified: number;
   pageCount?: number;
+  /** `UploadItem.imported` (absent in records saved before it existed). */
+  importedIndex?: number;
+  importedTotal?: number;
   blob: Blob;
 }
 
@@ -44,6 +47,9 @@ export function toOriginalsRecord(
     type: item.file.type,
     lastModified: item.file.lastModified,
     ...(item.pageCount !== undefined ? { pageCount: item.pageCount } : {}),
+    ...(item.imported
+      ? { importedIndex: item.imported.index, importedTotal: item.imported.total }
+      : {}),
     blob: item.file,
   });
   return {
@@ -63,6 +69,8 @@ function isStoredOriginal(value: unknown): value is StoredOriginal {
     typeof v.type === 'string' &&
     typeof v.lastModified === 'number' &&
     (v.pageCount === undefined || typeof v.pageCount === 'number') &&
+    (v.importedIndex === undefined || typeof v.importedIndex === 'number') &&
+    (v.importedTotal === undefined || typeof v.importedTotal === 'number') &&
     typeof Blob !== 'undefined' &&
     v.blob instanceof Blob
   );
@@ -110,6 +118,9 @@ export function fromOriginalsRecord(record: OriginalsRecord): RestoredOriginals 
       kind,
       url: URL.createObjectURL(file),
       ...(entry.pageCount !== undefined ? { pageCount: entry.pageCount } : {}),
+      ...(entry.importedIndex !== undefined && entry.importedTotal !== undefined
+        ? { imported: { index: entry.importedIndex, total: entry.importedTotal } }
+        : {}),
     };
     (entry.role === 'upload' ? files : keptOriginals).push(item);
   }
