@@ -231,6 +231,14 @@ async function readDraft(page: Page): Promise<Json | null> {
   return JSON.parse((await page.evaluate((k) => localStorage.getItem(k), DRAFT_KEY)) ?? 'null');
 }
 
+/** Phones fold the focus timer and activity into rows on the Study page: open one (no-op elsewhere). */
+async function openFold(page: Page, name: 'Focus timer' | 'Activity' = 'Focus timer') {
+  const fold = page.getByRole('button', { name, exact: true });
+  if ((await fold.isVisible()) && (await fold.getAttribute('aria-expanded')) === 'false') {
+    await fold.click();
+  }
+}
+
 async function flipAndMark(page: Page, result: 'Know it' | 'Still learning') {
   await page.getByRole('button', { name: 'Flip' }).click();
   await expect(page.getByTestId('flashcard')).toContainText('Answer');
@@ -650,6 +658,7 @@ test.describe('study companion', () => {
       await expect(stat(row, 'reviewed')).toHaveText('2');
       await expect(stat(row, 'to look at again')).toHaveText('1');
       await expect(stat(row, 'not reviewed yet')).toHaveText('0');
+      await openFold(page, 'Activity');
       await expect(
         stat(page.getByRole('region', { name: 'Activity' }), 'Read-throughs'),
       ).toHaveText('1');
@@ -859,6 +868,7 @@ test.describe('study companion', () => {
     // Counts are kept for this tab.
     await expect(stat(page.getByRole('region', { name: 'Flashcards' }), 'know it')).toHaveText('2');
     // The focus timer still runs without storage.
+    await openFold(page);
     await page.getByRole('button', { name: 'Start' }).click();
     await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
 
@@ -928,6 +938,7 @@ test.describe('study companion', () => {
     await page.clock.install({ time: new Date('2026-12-20T10:00:00Z') });
     await seed(page, journeyData());
     await page.goto('/study');
+    await openFold(page);
     const clock = page.getByTestId('timer-clock');
     await expect(clock).toHaveText('25:00');
     const reset = page.getByRole('button', { name: 'Reset', exact: true });
@@ -950,7 +961,7 @@ test.describe('study companion', () => {
     // Break lengths.
     await page.getByRole('button', { name: /Short break/ }).click();
     await expect(clock).toHaveText('05:00');
-    await page.getByRole('button', { name: /^Focus/ }).click();
+    await page.getByRole('button', { name: /^Focus\s+25m/ }).click();
     await expect(clock).toHaveText('25:00');
 
     // A full focus session completes and is recorded in the hub.
@@ -958,6 +969,7 @@ test.describe('study companion', () => {
     await page.clock.runFor(25 * 60_000 + 1_000);
     await expect(page.getByText('Focus session complete. Time for a break.')).toBeVisible();
     await expect(clock).toHaveText('00:00');
+    await openFold(page, 'Activity');
     const activity = page.getByRole('region', { name: 'Activity' });
     await expect(stat(activity, 'Focus sessions')).toHaveText('1');
     await expect(stat(activity, 'Focus minutes')).toHaveText('25');

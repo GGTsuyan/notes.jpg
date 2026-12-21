@@ -115,8 +115,12 @@ export function FocusTimer({
   const done = timer.status === 'done';
 
   return (
-    <div className="border-t border-line pt-4" aria-labelledby="focus-timer-title">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+    <div
+      className="border-t border-line pt-4 max-sm:border-0 max-sm:pt-0"
+      aria-labelledby="focus-timer-title"
+    >
+      {/* On phones the Study page's fold row already shows the title. */}
+      <div className="flex flex-wrap items-baseline justify-between gap-2 max-sm:sr-only">
         <h2 id="focus-timer-title" className="text-heading font-semibold">
           Focus timer
         </h2>

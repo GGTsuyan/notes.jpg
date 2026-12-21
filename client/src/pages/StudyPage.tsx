@@ -9,7 +9,7 @@ import {
   type ProgressSummary,
   type ReviewerSummary,
 } from '@notes-jpg/shared';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ChevronDown } from 'lucide-react';
 import { useCallback, useId, useMemo, useState, type ReactNode } from 'react';
 import { Link, Navigate } from 'react-router';
 import { FocusTimer } from '../components/FocusTimer';
@@ -24,7 +24,7 @@ import {
   smallSecondaryButton,
   textLink,
 } from '../components/ui';
-import { addFocusSession } from '../lib/timer';
+import { addFocusSession, parseTimer, TIMER_STORAGE_KEY } from '../lib/timer';
 import { useSession } from '../state/context';
 import { useStudyProgress } from '../state/progressStore';
 
@@ -61,6 +61,16 @@ export function StudyPage() {
     [data, progress],
   );
   const reviewer = useMemo(() => summarizeReviewer(topics, progress), [topics, progress]);
+  // Phones fold the timer away, unless one is under way.
+  const [timerActive] = useState(() => {
+    try {
+      const raw = localStorage.getItem(TIMER_STORAGE_KEY);
+      const status = raw ? parseTimer(JSON.parse(raw)).status : 'idle';
+      return status === 'running' || status === 'paused';
+    } catch {
+      return false;
+    }
+  });
   const onFocusComplete = useCallback(
     (minutes: number, at: string) => update(addFocusSession(minutes, at)),
     [update],
@@ -91,11 +101,11 @@ export function StudyPage() {
         </p>
       ) : null}
 
-      <div className="mt-8 grid gap-12 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-16">
+      <div className="mt-8 grid gap-12 max-sm:mt-6 max-sm:gap-8 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-16">
         <div className="min-w-0">
           <UpNext step={step} hasCards={fc.total > 0} hasTopics={reviewer.total > 0} />
 
-          <div className="mt-12 border-b border-line">
+          <div className="mt-12 border-b border-line max-sm:mt-8">
             {reviewer.total > 0 ? (
               <ModeRow
                 title="Reviewer"
@@ -201,7 +211,7 @@ export function StudyPage() {
             ) : null}
           </div>
 
-          <p className="mt-5 text-small text-ink-muted">
+          <p className="mt-5 text-small text-ink-muted max-sm:mt-4">
             Need the big picture first?{' '}
             <Link to="/review?section=mindmap&view=map" className={`${textLink} underline`}>
               Explore the mind map
@@ -209,11 +219,13 @@ export function StudyPage() {
           </p>
         </div>
 
-        <aside className="min-w-0 space-y-10 lg:sticky lg:top-6 lg:self-start">
-          <FocusTimer onFocusComplete={onFocusComplete} />
+        <aside className="flex min-w-0 flex-col gap-10 max-sm:gap-0 lg:sticky lg:top-6 lg:self-start">
+          <PhoneFold title="Focus timer" defaultOpen={timerActive}>
+            <FocusTimer onFocusComplete={onFocusComplete} />
+          </PhoneFold>
 
           {needsWork.length > 0 ? (
-            <AsideSection title="Needs more work">
+            <AsideSection title="Needs more work" className="max-sm:order-first max-sm:mb-8">
               <ul className="mt-2 divide-y divide-line border-b border-line">
                 {needsWork.map((t) => (
                   <li key={t.key} className="py-2.5">
@@ -227,87 +239,89 @@ export function StudyPage() {
             </AsideSection>
           ) : null}
 
-          <AsideSection title="Activity">
-            <dl className="mt-2 divide-y divide-line border-b border-line text-small">
-              <Row label="Last studied" value={formatDate(summary.lastStudiedAt)} />
-              {reviewer.total > 0 ? (
-                <Row label="Read-throughs" value={reviewer.completedRuns} mono />
+          <PhoneFold title="Activity">
+            <AsideSection title="Activity" foldedOnPhone>
+              <dl className="mt-2 divide-y divide-line border-b border-line text-small">
+                <Row label="Last studied" value={formatDate(summary.lastStudiedAt)} />
+                {reviewer.total > 0 ? (
+                  <Row label="Read-throughs" value={reviewer.completedRuns} mono />
+                ) : null}
+                <Row label="Focus sessions" value={summary.focus.sessions} mono />
+                <Row label="Focus minutes" value={summary.focus.minutes} mono />
+              </dl>
+              {summary.recentSessions.length > 0 ? (
+                <details className="mt-3 text-small">
+                  <summary className="cursor-pointer text-ink-muted select-none hover:text-ink">
+                    Recent flashcard sessions
+                  </summary>
+                  <ul className="mt-1 divide-y divide-line">
+                    {summary.recentSessions.map((s, i) => (
+                      <li key={`${s.at}-${i}`} className="py-2">
+                        <span className="block text-ink">
+                          {formatDate(s.at)} · {MODE_LABEL[s.mode]}
+                        </span>
+                        <span className="font-mono text-micro text-ink-muted">
+                          {s.completed} done · {s.known} known · {s.learning} learning
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
               ) : null}
-              <Row label="Focus sessions" value={summary.focus.sessions} mono />
-              <Row label="Focus minutes" value={summary.focus.minutes} mono />
-            </dl>
-            {summary.recentSessions.length > 0 ? (
-              <details className="mt-3 text-small">
-                <summary className="cursor-pointer text-ink-muted select-none hover:text-ink">
-                  Recent flashcard sessions
-                </summary>
-                <ul className="mt-1 divide-y divide-line">
-                  {summary.recentSessions.map((s, i) => (
-                    <li key={`${s.at}-${i}`} className="py-2">
-                      <span className="block text-ink">
-                        {formatDate(s.at)} · {MODE_LABEL[s.mode]}
-                      </span>
-                      <span className="font-mono text-micro text-ink-muted">
-                        {s.completed} done · {s.known} known · {s.learning} learning
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            ) : null}
-            <p className="mt-4 text-small text-ink-subtle">
-              Counts show what you marked and answered in this browser. Resetting them never deletes
-              your notes, cards or questions.
-            </p>
-            <div className="mt-2">
-              {confirmReset ? (
-                <div className="flex flex-col items-start gap-2" role="group">
-                  <span className="text-small text-ink">Reset progress for these notes?</span>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      className={`${dangerButton} btn-sm`}
-                      onClick={() => {
-                        reset();
-                        setConfirmReset(false);
-                        setAnnouncement('Progress reset.');
-                      }}
-                    >
-                      Reset progress
-                    </button>
-                    {progress.reviewer ? (
+              <p className="mt-4 text-small text-ink-subtle">
+                Counts show what you marked and answered in this browser. Resetting them never
+                deletes your notes, cards or questions.
+              </p>
+              <div className="mt-2">
+                {confirmReset ? (
+                  <div className="flex flex-col items-start gap-2" role="group">
+                    <span className="text-small text-ink">Reset progress for these notes?</span>
+                    <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        className={`${secondaryButton} btn-sm`}
+                        className={`${dangerButton} btn-sm`}
                         onClick={() => {
-                          update(resetReviewer);
+                          reset();
                           setConfirmReset(false);
-                          setAnnouncement('Reviewer marks cleared.');
+                          setAnnouncement('Progress reset.');
                         }}
                       >
-                        Reviewer only
+                        Reset progress
                       </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className={smallGhostButton}
-                      onClick={() => setConfirmReset(false)}
-                    >
-                      Keep it
-                    </button>
+                      {progress.reviewer ? (
+                        <button
+                          type="button"
+                          className={`${secondaryButton} btn-sm`}
+                          onClick={() => {
+                            update(resetReviewer);
+                            setConfirmReset(false);
+                            setAnnouncement('Reviewer marks cleared.');
+                          }}
+                        >
+                          Reviewer only
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className={smallGhostButton}
+                        onClick={() => setConfirmReset(false)}
+                      >
+                        Keep it
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  className={`${smallGhostButton} -ml-3.5`}
-                  onClick={() => setConfirmReset(true)}
-                >
-                  Reset progress…
-                </button>
-              )}
-            </div>
-          </AsideSection>
+                ) : (
+                  <button
+                    type="button"
+                    className={`${smallGhostButton} -ml-3.5`}
+                    onClick={() => setConfirmReset(true)}
+                  >
+                    Reset progress…
+                  </button>
+                )}
+              </div>
+            </AsideSection>
+          </PhoneFold>
         </aside>
       </div>
       <p aria-live="polite" className="sr-only">
@@ -421,10 +435,17 @@ function UpNext({
       <h2 id={id} className="mt-1 text-[1.375rem] leading-tight font-semibold tracking-tight">
         {heading}
       </h2>
-      <p className="mt-2 max-w-prose text-ui text-ink-muted">{text}</p>
-      {action ? <div className="mt-5 flex flex-wrap gap-2">{action}</div> : null}
+      <p className="mt-2 max-w-prose text-ui text-ink-muted max-sm:mt-1 max-sm:text-small">
+        {text}
+      </p>
+      {action ? (
+        <div className="mt-5 flex flex-wrap gap-2 max-sm:mt-4 max-sm:[&>*]:w-full">{action}</div>
+      ) : null}
       {step.kind === 'start-reviewer' && hasCards ? (
-        <Link to="/study/flashcards?mode=all" className={`${ghostButton} mt-1 -ml-5`}>
+        <Link
+          to="/study/flashcards?mode=all"
+          className={`${ghostButton} mt-1 -ml-5 max-sm:mt-2 max-sm:ml-0 max-sm:w-full`}
+        >
           Skip to flashcards
         </Link>
       ) : null}
@@ -450,34 +471,52 @@ function ModeRow({
   return (
     <section
       aria-labelledby={id}
-      className="grid gap-x-8 gap-y-3 border-t border-line py-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
+      className="grid gap-x-8 gap-y-3 border-t border-line py-5 max-sm:py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
     >
       <div className="min-w-0">
         <h2 id={id} className="text-heading font-semibold">
           {title}
         </h2>
-        <p className="text-small text-ink-subtle">{description}</p>
-        <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-small text-ink-muted">
-          {stats.map(([label, value]) => (
-            // dt first for screen readers ("due: 3"); shown number-first ("3 due").
-            <div key={label} className="inline-flex flex-row-reverse items-baseline gap-1">
+        <p className="text-small text-ink-subtle max-sm:hidden">{description}</p>
+        <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-small text-ink-muted max-sm:mt-0.5">
+          {stats.map(([label, value], i) => (
+            // dt first for screen readers ("due: 3"); shown number-first ("3 due"). Phones show
+            // only the first two counts.
+            <div
+              key={label}
+              className={`inline-flex flex-row-reverse items-baseline gap-1 ${i >= 2 ? 'max-sm:hidden' : ''}`}
+            >
               <dt>{label}</dt>
               <dd className="font-mono text-ink tabular-nums">{value}</dd>
             </div>
           ))}
         </dl>
-        {note ? <div className="mt-2 text-small text-ink-subtle">{note}</div> : null}
+        {note ? <div className="mt-2 text-small text-ink-subtle max-sm:hidden">{note}</div> : null}
       </div>
       <div className="flex flex-wrap gap-2 sm:justify-end">{actions}</div>
     </section>
   );
 }
 
-function AsideSection({ title, children }: { title: string; children: ReactNode }) {
+function AsideSection({
+  title,
+  className = '',
+  foldedOnPhone = false,
+  children,
+}: {
+  title: string;
+  className?: string;
+  /** Inside a PhoneFold: the fold row shows the title on phones. */
+  foldedOnPhone?: boolean;
+  children: ReactNode;
+}) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="border-t border-line pt-4">
-      <h2 id={id} className="text-heading font-semibold">
+    <section
+      aria-labelledby={id}
+      className={`border-t border-line pt-4 ${foldedOnPhone ? 'max-sm:border-0 max-sm:pt-0' : ''} ${className}`}
+    >
+      <h2 id={id} className={`text-heading font-semibold ${foldedOnPhone ? 'max-sm:sr-only' : ''}`}>
         {title}
       </h2>
       {children}
@@ -533,4 +572,43 @@ function needsWorkList(summary: ProgressSummary, reviewer: ReviewerSummary): Nee
     if (!listed.has(t.id)) items.push({ key: t.id, title: t.title, detail: details(0, 0, true) });
   }
   return items.slice(0, 6);
+}
+
+/**
+ * Phones only: a one-line row that opens its content, so secondary tools don't push the page
+ * down. From the `sm` breakpoint up the row is hidden and the content always shows.
+ */
+function PhoneFold({
+  title,
+  defaultOpen = false,
+  children,
+}: {
+  title: string;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const id = useId();
+  return (
+    <div className="max-sm:border-t max-sm:border-line max-sm:last:border-b">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((o) => !o)}
+        className="flex min-h-12 w-full items-center justify-between gap-3 text-left text-ui font-medium text-ink sm:hidden"
+      >
+        {title}
+        <ChevronDown
+          size={16}
+          strokeWidth={ICON_STROKE}
+          aria-hidden="true"
+          className={`text-ink-subtle transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+      <div id={id} className={open ? 'max-sm:pb-5' : 'max-sm:hidden'}>
+        {children}
+      </div>
+    </div>
+  );
 }
