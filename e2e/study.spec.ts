@@ -272,15 +272,15 @@ test.describe('study companion', () => {
     await expect(page).toHaveURL(/\/study$/);
     const cards = page.getByRole('region', { name: 'Flashcards' });
     const quiz = page.getByRole('region', { name: 'Quiz' });
-    await expect(stat(cards, 'Cards')).toHaveText('3');
-    await expect(stat(cards, 'Not studied yet')).toHaveText('3');
-    await expect(stat(quiz, 'Questions')).toHaveText('2');
-    await expect(stat(quiz, 'Attempts')).toHaveText('0');
+    await expect(stat(cards, 'cards')).toHaveText('3');
+    await expect(stat(cards, 'not studied yet')).toHaveText('3');
+    await expect(stat(quiz, 'questions')).toHaveText('2');
+    await expect(stat(quiz, 'attempts')).toHaveText('0');
     await expectNoHorizontalOverflow(page);
     await shot(page, 'study-hub-empty', project);
 
     // 4. Flashcards: flip, Know it / Still learning, completion counts, review still learning.
-    await page.getByRole('link', { name: 'Study due cards (3)' }).click();
+    await page.getByRole('link', { name: 'Due cards (3)' }).click();
     await expect(page).toHaveURL(/\/study\/flashcards\?mode=due$/);
     await expect(page.getByText(/^Card\s+1\s+of\s+3$/)).toBeVisible();
     const card = page.getByTestId('flashcard');
@@ -356,12 +356,12 @@ test.describe('study companion', () => {
     // 6. Hub shows progress.
     await page.getByRole('link', { name: 'Back to study' }).first().click();
     const expectHubProgress = async () => {
-      await expect(stat(cards, 'Know it')).toHaveText('2');
-      await expect(stat(cards, 'Still learning')).toHaveText('1');
-      await expect(stat(cards, 'Not studied yet')).toHaveText('0');
-      await expect(stat(quiz, 'Attempts')).toHaveText('2');
-      await expect(stat(quiz, 'Best score')).toHaveText('1 of 1');
-      await expect(stat(quiz, 'Latest score')).toHaveText('1 of 1');
+      await expect(stat(cards, 'know it')).toHaveText('2');
+      await expect(stat(cards, 'still learning')).toHaveText('1');
+      await expect(stat(cards, 'not studied yet')).toHaveText('0');
+      await expect(stat(quiz, 'attempts')).toHaveText('2');
+      await expect(stat(quiz, 'best')).toHaveText('1/1');
+      await expect(stat(quiz, 'latest')).toHaveText('1/1');
       await expect(page.getByRole('region', { name: 'Needs more work' })).toContainText(
         '1 card still learning',
       );
@@ -579,13 +579,104 @@ test.describe('study companion', () => {
     errors.check();
   });
 
+  test('reviewer: read through, refresh, progress kept', async ({ page }, info) => {
+    const errors = watchErrors(page);
+    const project = info.project.name;
+    await seed(page, journeyData());
+    await page.goto('/study');
+    const upNext = page.getByRole('region', { name: 'Start with a read-through' });
+    await expect(upNext).toContainText('Go through the 3 topics one at a time');
+    await expectNoHorizontalOverflow(page);
+    await shot(page, 'study-hub-new', project);
+
+    await upNext.getByRole('link', { name: 'Start reading' }).click();
+    await expect(page).toHaveURL(/\/study\/reviewer$/);
+    const topic = page.getByTestId('reviewer-topic');
+    await expect(topic.getByRole('heading', { level: 2 })).toHaveText('Cells');
+    await expect(page.getByText(/^Topic\s+1\s+of\s+3$/)).toBeVisible();
+    await expect(topic).toContainText('The cell is the basic unit of life.');
+
+    // Practise links open only this topic's cards.
+    await topic.getByRole('link', { name: '2 flashcards' }).click();
+    await expect(page).toHaveURL(/\/study\/flashcards\?mode=all&topic=t1$/);
+    await expect(page.getByText(/^Card\s+1\s+of\s+2$/)).toBeVisible();
+    await page.goBack();
+
+    // Self-check: key points hidden until shown.
+    const hide = page.getByRole('button', { name: 'Hide answers' });
+    await hide.click();
+    await expect(hide).toHaveAttribute('aria-pressed', 'true');
+    await expect(topic).not.toContainText('Membrane controls entry');
+    await page.getByRole('button', { name: 'Show key point 1' }).click();
+    await expect(topic).toContainText('Membrane controls entry');
+    await expectNoHorizontalOverflow(page);
+    await shot(page, 'study-reviewer-topic', project);
+
+    await page.getByRole('button', { name: /^Reviewed/ }).click();
+    await expect(topic.getByRole('heading', { level: 2 })).toHaveText('Photosynthesis');
+    await page.getByRole('button', { name: /^Look again/ }).click();
+    await expect(topic.getByRole('heading', { level: 2 })).toHaveText('Other terms');
+    await expect(topic).toContainText('ATP');
+
+    // Refresh: same topic, same marks, still hiding answers.
+    await page.reload();
+    await expect(topic.getByRole('heading', { level: 2 })).toHaveText('Other terms');
+    await expect(page.getByTestId('reviewer-counts')).toHaveText(
+      /1\s+reviewed · 1\s+to look again/,
+    );
+    await expect(page.getByRole('button', { name: 'Hide answers' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await page.getByRole('button', { name: 'Show the definition of ATP' }).click();
+    await expect(topic).toContainText('Energy currency of the cell.');
+    await page.getByRole('button', { name: /^Reviewed/ }).click();
+
+    const done = page.getByRole('heading', { name: 'Read-through complete' });
+    await expect(done).toBeFocused();
+    const summary = page.getByRole('region', { name: 'Read-through complete' });
+    await expect(stat(summary, 'Reviewed')).toHaveText('2');
+    await expect(stat(summary, 'Look again')).toHaveText('1');
+    await expect(page.getByRole('region', { name: 'To look at again' })).toContainText(
+      'Photosynthesis',
+    );
+    await expectNoHorizontalOverflow(page);
+    await shot(page, 'study-reviewer-done', project);
+
+    // The hub shows it, and so does a reload of the hub.
+    await page.getByRole('link', { name: 'Back to study' }).first().click();
+    const expectHub = async () => {
+      const row = page.getByRole('region', { name: 'Reviewer' });
+      await expect(stat(row, 'reviewed')).toHaveText('2');
+      await expect(stat(row, 'to look at again')).toHaveText('1');
+      await expect(stat(row, 'not reviewed yet')).toHaveText('0');
+      await expect(
+        stat(page.getByRole('region', { name: 'Activity' }), 'Read-throughs'),
+      ).toHaveText('1');
+      await expect(page.getByRole('region', { name: 'Needs more work' })).toContainText(
+        'marked to look at again',
+      );
+      await expect(page.getByRole('region', { name: '3 flashcards are due' })).toBeVisible();
+    };
+    await expectHub();
+    await page.reload();
+    await expectHub();
+    await shot(page, 'study-hub-reviewed', project);
+
+    // "Look-again topics" reads only those.
+    await page.getByRole('link', { name: 'Look-again topics (1)' }).click();
+    await expect(topic.getByRole('heading', { level: 2 })).toHaveText('Photosynthesis');
+    await expect(page.getByText(/^Topic\s+1\s+of\s+1$/)).toBeVisible();
+    errors.check();
+  });
+
   test('empty set: no flashcards or questions → empty states', async ({ page }) => {
     const errors = watchErrors(page);
     await seed(page, { ...journeyData(), flashcards: [], quiz: [] });
     await page.goto('/study');
-    await expect(
-      page.getByText('These notes have no flashcards or quiz questions yet.'),
-    ).toBeVisible();
+    // Topics are still there: the Reviewer is the way in.
+    await expect(page.getByRole('region', { name: 'Start with a read-through' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Reviewer' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Flashcards' })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Quiz' })).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
@@ -660,7 +751,7 @@ test.describe('study companion', () => {
 
     await timed('study hub', 3000, async () => {
       await page.getByRole('link', { name: 'Study', exact: true }).click();
-      await expect(stat(page.getByRole('region', { name: 'Flashcards' }), 'Cards')).toHaveText(
+      await expect(stat(page.getByRole('region', { name: 'Flashcards' }), 'cards')).toHaveText(
         '300',
       );
     });
@@ -692,7 +783,7 @@ test.describe('study companion', () => {
     // The large progress record was written and survives a reload.
     await page.goto('/study');
     await expect(
-      stat(page.getByRole('region', { name: 'Flashcards' }), 'Still learning'),
+      stat(page.getByRole('region', { name: 'Flashcards' }), 'still learning'),
     ).toHaveText('10');
     errors.check();
   });
@@ -752,7 +843,7 @@ test.describe('study companion', () => {
     );
 
     await page.getByRole('link', { name: 'Study', exact: true }).click();
-    await page.getByRole('link', { name: /Study due cards/ }).click();
+    await page.getByRole('link', { name: /^Due cards/ }).click();
     await flipAndMark(page, 'Know it');
     await expect(
       page.getByRole('status').filter({ hasText: 'It lasts until you reload or close this page.' }),
@@ -766,7 +857,7 @@ test.describe('study companion', () => {
       'Progress couldn’t be saved in this browser',
     );
     // Counts are kept for this tab.
-    await expect(stat(page.getByRole('region', { name: 'Flashcards' }), 'Know it')).toHaveText('2');
+    await expect(stat(page.getByRole('region', { name: 'Flashcards' }), 'know it')).toHaveText('2');
     // The focus timer still runs without storage.
     await page.getByRole('button', { name: 'Start' }).click();
     await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
@@ -777,7 +868,7 @@ test.describe('study companion', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Study', exact: true })).toBeVisible();
     await expect(page).toHaveURL(/\/study$/);
     await expect(page.getByText('Biology Notes', { exact: true })).toBeVisible();
-    await expect(stat(page.getByRole('region', { name: 'Flashcards' }), 'Know it')).toHaveText('0');
+    await expect(stat(page.getByRole('region', { name: 'Flashcards' }), 'know it')).toHaveText('0');
     errors.check();
   });
 

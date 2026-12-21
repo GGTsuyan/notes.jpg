@@ -83,6 +83,35 @@ export const FocusSessionRecordSchema = z.object({
 });
 export type FocusSessionRecord = z.infer<typeof FocusSessionRecordSchema>;
 
+/** Reviewer mark on one topic: read and understood, or flagged to look at again. */
+export const ReviewMarkSchema = z.enum(['reviewed', 'again']);
+export type ReviewMark = z.infer<typeof ReviewMarkSchema>;
+
+export const TopicReviewSchema = z.object({
+  mark: ReviewMarkSchema,
+  markedAt: TimestampSchema,
+  /** How many times the topic was marked, any mark. */
+  times: z.number().int().min(0),
+});
+export type TopicReview = z.infer<typeof TopicReviewSchema>;
+
+export const ReviewerModeSchema = z.enum(['all', 'again']);
+export type ReviewerMode = z.infer<typeof ReviewerModeSchema>;
+
+/** Reviewer (read-through) state of one set. Optional in StudyProgress: older progress has none. */
+export const ReviewerProgressSchema = z.object({
+  /** Marks by topic id (reviewer topic ids, see shared/src/reviewer.ts). */
+  topics: z.record(IdSchema, TopicReviewSchema),
+  /** Topic the student was reading last: the read-through resumes there. */
+  lastTopicId: IdSchema.optional(),
+  /** Finished read-throughs. */
+  completedRuns: z.number().int().min(0),
+  lastCompletedAt: TimestampSchema.optional(),
+  /** "Hide answers" (self-check) was on last time. */
+  hideAnswers: z.boolean().optional(),
+});
+export type ReviewerProgress = z.infer<typeof ReviewerProgressSchema>;
+
 export const StudyProgressSchema = z.object({
   version: z.literal(PROGRESS_VERSION),
   setKey: z.string().min(1).max(120),
@@ -94,6 +123,8 @@ export const StudyProgressSchema = z.object({
     .max(PROGRESS_LIMITS.maxFlashcardSessions),
   focusSessions: z.array(FocusSessionRecordSchema).max(PROGRESS_LIMITS.maxFocusSessions),
   lastStudiedAt: TimestampSchema.optional(),
+  /** Added after v1 shipped; optional so progress saved before it still parses. */
+  reviewer: ReviewerProgressSchema.optional(),
 });
 export type StudyProgress = z.infer<typeof StudyProgressSchema>;
 

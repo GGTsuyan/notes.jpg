@@ -10,6 +10,7 @@ import { ReviewPage } from './pages/ReviewPage';
 import { StudyPage } from './pages/StudyPage';
 import { FlashcardsStudyPage } from './pages/study/FlashcardsStudyPage';
 import { QuizStudyPage } from './pages/study/QuizStudyPage';
+import { ReviewerStudyPage } from './pages/study/ReviewerStudyPage';
 
 export function App() {
   return (
@@ -21,6 +22,7 @@ export function App() {
         <Route path="study" element={<StudyPage />} />
         <Route path="study/flashcards" element={<FlashcardsStudyPage />} />
         <Route path="study/quiz" element={<QuizStudyPage />} />
+        <Route path="study/reviewer" element={<ReviewerStudyPage />} />
         <Route path="add-pages" element={<AddPagesPage />} />
         <Route path="export" element={<ExportPage />} />
         <Route path="about" element={<AboutPage />} />

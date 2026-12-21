@@ -83,3 +83,29 @@ export function Stat({ label, value }: { label: string; value: number | string }
     </div>
   );
 }
+
+/** "Only this topic" line on a session filtered by `?topic=`, with a way back to everything. */
+export function TopicFilterNote({
+  title,
+  what,
+  onClear,
+}: {
+  title: string;
+  /** e.g. "cards" or "questions". */
+  what: string;
+  onClear: () => void;
+}) {
+  return (
+    <p className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-small text-ink-muted">
+      <span className="min-w-0 break-words">
+        Only {what} from{' '}
+        <span className="font-medium text-ink">
+          <MathText text={title} />
+        </span>
+      </span>
+      <button type="button" className="link underline" onClick={onClear}>
+        Show all {what}
+      </button>
+    </p>
+  );
+}

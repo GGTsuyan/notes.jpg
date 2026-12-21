@@ -2,7 +2,7 @@ import { isStudyableQuestion, QuizModeSchema, type QuizMode } from '@notes-jpg/s
 import { useMemo } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
 import { QuizSession } from '../../components/study/QuizSession';
-import { StudyLayout } from '../../components/study/StudyLayout';
+import { StudyLayout, TopicFilterNote } from '../../components/study/StudyLayout';
 import { secondaryButton } from '../../components/ui';
 import { useSession } from '../../state/context';
 import { useStudyProgress } from '../../state/progressStore';
@@ -14,16 +14,30 @@ export function QuizStudyPage() {
   const { progress, update, saved } = useStudyProgress(data);
   const [params, setParams] = useSearchParams();
   const quiz = data?.quiz;
-  const questions = useMemo(() => (quiz ?? []).filter(isStudyableQuestion), [quiz]);
+  // `?topic=<id>` (from the Reviewer) narrows the quiz to that topic's questions.
+  const topic = data?.topics.find((t) => t.id === params.get('topic'));
+  const topicId = topic?.id;
+  const questions = useMemo(
+    () => (quiz ?? []).filter((q) => isStudyableQuestion(q) && (!topicId || q.topicId === topicId)),
+    [quiz, topicId],
+  );
 
   if (!data) return restoring ? null : <Navigate to="/" replace />;
 
   const parsed = QuizModeSchema.safeParse(params.get('mode'));
   const mode: QuizMode = parsed.success ? parsed.data : 'all';
-  const chooseMode = (next: QuizMode) => setParams({ mode: next }, { replace: true });
+  const chooseMode = (next: QuizMode) =>
+    setParams(topic ? { mode: next, topic: topic.id } : { mode: next }, { replace: true });
 
   return (
     <StudyLayout title="Quiz" notesTitle={data.title}>
+      {topic ? (
+        <TopicFilterNote
+          title={topic.title}
+          what="questions"
+          onClear={() => setParams({ mode }, { replace: true })}
+        />
+      ) : null}
       {!saved ? (
         <p role="status" className="notice notice-warn mb-4">
           Progress can’t be saved in this browser right now. It lasts until you reload or close this
@@ -42,7 +56,7 @@ export function QuizStudyPage() {
         </div>
       ) : (
         <QuizSession
-          key={mode}
+          key={`${mode}-${topicId ?? 'all'}`}
           questions={questions}
           topics={data.topics}
           mode={mode}

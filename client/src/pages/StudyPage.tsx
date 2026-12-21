@@ -1,15 +1,27 @@
-import { SCHEDULE_DESCRIPTION, summarizeProgress, type QuizAttempt } from '@notes-jpg/shared';
+import {
+  buildReviewTopics,
+  nextStep,
+  resetReviewer,
+  SCHEDULE_DESCRIPTION,
+  summarizeProgress,
+  summarizeReviewer,
+  type NextStep,
+  type ProgressSummary,
+  type ReviewerSummary,
+} from '@notes-jpg/shared';
 import { ArrowLeft } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useId, useMemo, useState, type ReactNode } from 'react';
 import { Link, Navigate } from 'react-router';
 import { FocusTimer } from '../components/FocusTimer';
 import { MathText } from '../components/MathText';
 import {
   dangerButton,
+  ghostButton,
   ICON_STROKE,
   primaryButton,
   secondaryButton,
   smallGhostButton,
+  smallSecondaryButton,
   textLink,
 } from '../components/ui';
 import { addFocusSession } from '../lib/timer';
@@ -27,15 +39,14 @@ function formatDate(iso: string | null | undefined): string {
   return Number.isNaN(d.getTime()) ? '—' : dateFormat.format(d);
 }
 
-function score(attempt: QuizAttempt | null): string {
-  return attempt ? `${attempt.correct} of ${attempt.total}` : '—';
-}
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 const MODE_LABEL = { all: 'All cards', learning: 'Still learning', due: 'Due cards' } as const;
 
 /**
- * Study hub for the current notes set: where to start, what's left to learn, and how it went.
- * Everything here comes from this browser's local progress (progressStore); nothing is sent out.
+ * Study hub for the current notes set: one clear next step, the three ways to study (Reviewer,
+ * Flashcards, Quiz) with honest counts, and the student's activity. Everything here comes from
+ * this browser's local progress (progressStore); nothing is sent out.
  */
 export function StudyPage() {
   const { state, restoring } = useSession();
@@ -43,11 +54,13 @@ export function StudyPage() {
   const { progress, update, reset, saved } = useStudyProgress(data);
   const [confirmReset, setConfirmReset] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+  const topics = useMemo(() => (data ? buildReviewTopics(data) : []), [data]);
   // Recomputed when progress or the material changes, not on every timer tick.
   const summary = useMemo(
     () => (data ? summarizeProgress(data, progress, new Date()) : null),
     [data, progress],
   );
+  const reviewer = useMemo(() => summarizeReviewer(topics, progress), [topics, progress]);
   const onFocusComplete = useCallback(
     (minutes: number, at: string) => update(addFocusSession(minutes, at)),
     [update],
@@ -57,7 +70,8 @@ export function StudyPage() {
 
   const fc = summary.flashcards;
   const quiz = summary.quiz;
-  const nothingToStudy = fc.total === 0 && quiz.total === 0;
+  const step = nextStep(summary, reviewer);
+  const needsWork = needsWorkList(summary, reviewer);
 
   return (
     <section className="mx-auto w-full max-w-5xl pt-2 pb-24 sm:pt-6">
@@ -77,186 +91,223 @@ export function StudyPage() {
         </p>
       ) : null}
 
-      {nothingToStudy ? (
-        <div className="notice mt-6">
-          <p className="py-1">
-            These notes have no flashcards or quiz questions yet.{' '}
-            <Link to="/review?section=flashcards" className={`${textLink} underline`}>
-              Add some in Review
-            </Link>
-            .
-          </p>
-        </div>
-      ) : null}
+      <div className="mt-8 grid gap-12 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-16">
+        <div className="min-w-0">
+          <UpNext step={step} hasCards={fc.total > 0} hasTopics={reviewer.total > 0} />
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
-        <div className="min-w-0 space-y-8">
-          {fc.total > 0 ? (
-            <section aria-labelledby="study-cards">
-              <h2 id="study-cards" className="text-heading font-semibold">
-                Flashcards
-              </h2>
-              <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
-                <Count label="Cards" value={fc.total} />
-                <Count label="Know it" value={fc.known} />
-                <Count label="Still learning" value={fc.learning} />
-                <Count label="Not studied yet" value={fc.unseen} />
-              </dl>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <Link
-                  to={fc.due > 0 ? '/study/flashcards?mode=due' : '/study/flashcards?mode=all'}
-                  className={fc.due > 0 ? primaryButton : secondaryButton}
-                >
-                  {fc.due > 0 ? `Study due cards (${fc.due})` : 'Nothing due — study all'}
-                </Link>
-                {fc.learning > 0 ? (
-                  <Link to="/study/flashcards?mode=learning" className={secondaryButton}>
-                    Still learning ({fc.learning})
-                  </Link>
-                ) : null}
-                <Link to="/study/flashcards?mode=all" className={secondaryButton}>
-                  All cards ({fc.total})
-                </Link>
-              </div>
-              <p className="mt-3 max-w-prose text-small text-ink-subtle">{SCHEDULE_DESCRIPTION}</p>
-            </section>
-          ) : null}
+          <div className="mt-12 border-b border-line">
+            {reviewer.total > 0 ? (
+              <ModeRow
+                title="Reviewer"
+                description="Read one topic at a time. Hide key points and terms to check yourself."
+                stats={[
+                  ['reviewed', reviewer.reviewed],
+                  ['to look at again', reviewer.again],
+                  ['not reviewed yet', reviewer.unmarked],
+                  ['topics', reviewer.total],
+                ]}
+                note={
+                  reviewer.resumeAt !== null
+                    ? `You stopped at topic ${reviewer.resumeAt} of ${reviewer.total}.`
+                    : null
+                }
+                actions={
+                  <>
+                    <Link to="/study/reviewer" className={smallSecondaryButton}>
+                      Read through
+                    </Link>
+                    {reviewer.again > 0 ? (
+                      <Link to="/study/reviewer?mode=again" className={smallGhostButton}>
+                        Look-again topics ({reviewer.again})
+                      </Link>
+                    ) : null}
+                  </>
+                }
+              />
+            ) : null}
 
-          {quiz.total > 0 ? (
-            <section aria-labelledby="study-quiz">
-              <h2 id="study-quiz" className="text-heading font-semibold">
-                Quiz
-              </h2>
-              <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
-                <Count label="Questions" value={quiz.total} />
-                <Count label="Attempts" value={quiz.attempts} />
-                <Count label="Best score" value={score(quiz.best)} />
-                <Count label="Latest score" value={score(quiz.latest)} />
-              </dl>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <Link to="/study/quiz?mode=all" className={secondaryButton}>
-                  Take the quiz ({quiz.total})
-                </Link>
-                {quiz.lastIncorrect > 0 ? (
-                  <Link to="/study/quiz?mode=incorrect" className={secondaryButton}>
-                    Retake incorrect ({quiz.lastIncorrect})
-                  </Link>
-                ) : null}
-              </div>
-            </section>
-          ) : null}
+            {fc.total > 0 ? (
+              <ModeRow
+                title="Flashcards"
+                description="Flip each card, then mark Know it or Still learning."
+                stats={[
+                  ['due', fc.due],
+                  ['know it', fc.known],
+                  ['still learning', fc.learning],
+                  ['not studied yet', fc.unseen],
+                  ['cards', fc.total],
+                ]}
+                note={
+                  <details className="group">
+                    <summary className="cursor-pointer select-none hover:text-ink">
+                      How cards come back
+                    </summary>
+                    <p className="mt-1 max-w-prose">{SCHEDULE_DESCRIPTION}</p>
+                  </details>
+                }
+                actions={
+                  <>
+                    {fc.due > 0 ? (
+                      <Link to="/study/flashcards?mode=due" className={smallSecondaryButton}>
+                        Due cards ({fc.due})
+                      </Link>
+                    ) : null}
+                    {fc.learning > 0 ? (
+                      <Link to="/study/flashcards?mode=learning" className={smallGhostButton}>
+                        Still learning ({fc.learning})
+                      </Link>
+                    ) : null}
+                    <Link
+                      to="/study/flashcards?mode=all"
+                      className={fc.due > 0 ? smallGhostButton : smallSecondaryButton}
+                    >
+                      All cards ({fc.total})
+                    </Link>
+                  </>
+                }
+              />
+            ) : null}
 
-          <p className="text-small text-ink-muted">
+            {quiz.total > 0 ? (
+              <ModeRow
+                title="Quiz"
+                description="Multiple choice. Explanations show when the notes have them."
+                stats={[
+                  ['questions', quiz.total],
+                  ['attempts', quiz.attempts],
+                  ...(quiz.best
+                    ? ([['best', `${quiz.best.correct}/${quiz.best.total}`]] as const)
+                    : []),
+                  ...(quiz.latest
+                    ? ([['latest', `${quiz.latest.correct}/${quiz.latest.total}`]] as const)
+                    : []),
+                ]}
+                actions={
+                  <>
+                    <Link
+                      to="/study/quiz?mode=all"
+                      className={quiz.lastIncorrect > 0 ? smallGhostButton : smallSecondaryButton}
+                    >
+                      Take the quiz ({quiz.total})
+                    </Link>
+                    {quiz.lastIncorrect > 0 ? (
+                      <Link to="/study/quiz?mode=incorrect" className={smallSecondaryButton}>
+                        Retake incorrect ({quiz.lastIncorrect})
+                      </Link>
+                    ) : null}
+                  </>
+                }
+              />
+            ) : null}
+          </div>
+
+          <p className="mt-5 text-small text-ink-muted">
             Need the big picture first?{' '}
             <Link to="/review?section=mindmap&view=map" className={`${textLink} underline`}>
               Explore the mind map
             </Link>
           </p>
+        </div>
 
-          {summary.difficultTopics.length > 0 ? (
-            <section aria-labelledby="study-difficult">
-              <h2 id="study-difficult" className="text-heading font-semibold">
-                Needs more work
-              </h2>
-              <ul className="mt-2 divide-y divide-line">
-                {summary.difficultTopics.map((t) => (
-                  <li
-                    key={t.topicId ?? 'none'}
-                    className="flex flex-wrap items-baseline gap-x-3 py-2.5"
-                  >
-                    <span className="min-w-0 flex-1 text-ui break-words text-ink">
+        <aside className="min-w-0 space-y-10 lg:sticky lg:top-6 lg:self-start">
+          <FocusTimer onFocusComplete={onFocusComplete} />
+
+          {needsWork.length > 0 ? (
+            <AsideSection title="Needs more work">
+              <ul className="mt-2 divide-y divide-line border-b border-line">
+                {needsWork.map((t) => (
+                  <li key={t.key} className="py-2.5">
+                    <span className="block text-ui break-words text-ink">
                       <MathText text={t.title} />
                     </span>
-                    <span className="text-small text-ink-subtle">
-                      {[
-                        t.learningCards > 0
-                          ? `${t.learningCards} ${t.learningCards === 1 ? 'card' : 'cards'} still learning`
-                          : null,
-                        t.incorrectQuestions > 0
-                          ? `${t.incorrectQuestions} ${t.incorrectQuestions === 1 ? 'question' : 'questions'} missed`
-                          : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
+                    <span className="block text-small text-ink-subtle">{t.detail}</span>
                   </li>
                 ))}
               </ul>
-            </section>
+            </AsideSection>
           ) : null}
 
-          <section aria-labelledby="study-history">
-            <h2 id="study-history" className="text-heading font-semibold">
-              Activity
-            </h2>
-            <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
-              <Count label="Last studied" value={formatDate(summary.lastStudiedAt)} text />
-              <Count label="Focus sessions" value={summary.focus.sessions} />
-              <Count label="Focus minutes" value={summary.focus.minutes} />
+          <AsideSection title="Activity">
+            <dl className="mt-2 divide-y divide-line border-b border-line text-small">
+              <Row label="Last studied" value={formatDate(summary.lastStudiedAt)} />
+              {reviewer.total > 0 ? (
+                <Row label="Read-throughs" value={reviewer.completedRuns} mono />
+              ) : null}
+              <Row label="Focus sessions" value={summary.focus.sessions} mono />
+              <Row label="Focus minutes" value={summary.focus.minutes} mono />
             </dl>
             {summary.recentSessions.length > 0 ? (
-              <>
-                <h3 className="label mt-5">Recent flashcard sessions</h3>
+              <details className="mt-3 text-small">
+                <summary className="cursor-pointer text-ink-muted select-none hover:text-ink">
+                  Recent flashcard sessions
+                </summary>
                 <ul className="mt-1 divide-y divide-line">
                   {summary.recentSessions.map((s, i) => (
-                    <li
-                      key={`${s.at}-${i}`}
-                      className="flex flex-wrap items-baseline gap-x-3 py-2 text-small"
-                    >
-                      <span className="text-ink">{formatDate(s.at)}</span>
-                      <span className="text-ink-subtle">{MODE_LABEL[s.mode]}</span>
-                      <span className="ml-auto font-mono text-micro text-ink-muted">
+                    <li key={`${s.at}-${i}`} className="py-2">
+                      <span className="block text-ink">
+                        {formatDate(s.at)} · {MODE_LABEL[s.mode]}
+                      </span>
+                      <span className="font-mono text-micro text-ink-muted">
                         {s.completed} done · {s.known} known · {s.learning} learning
                       </span>
                     </li>
                   ))}
                 </ul>
-              </>
-            ) : (
-              <p className="mt-3 text-small text-ink-subtle">No study sessions yet.</p>
-            )}
-            <p className="mt-4 max-w-prose text-small text-ink-subtle">
-              Counts show what you marked and answered in this browser. They’re separate from the
-              study material: resetting them never deletes cards or questions.
+              </details>
+            ) : null}
+            <p className="mt-4 text-small text-ink-subtle">
+              Counts show what you marked and answered in this browser. Resetting them never deletes
+              your notes, cards or questions.
             </p>
-            <div className="mt-3">
+            <div className="mt-2">
               {confirmReset ? (
-                <div className="flex flex-wrap items-center gap-2" role="group">
-                  <span className="text-small text-ink">Reset all progress for these notes?</span>
-                  <button
-                    type="button"
-                    className={`${dangerButton} btn-sm`}
-                    onClick={() => {
-                      reset();
-                      setConfirmReset(false);
-                      setAnnouncement('Progress reset.');
-                    }}
-                  >
-                    Reset progress
-                  </button>
-                  <button
-                    type="button"
-                    className={smallGhostButton}
-                    onClick={() => setConfirmReset(false)}
-                  >
-                    Keep it
-                  </button>
+                <div className="flex flex-col items-start gap-2" role="group">
+                  <span className="text-small text-ink">Reset progress for these notes?</span>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className={`${dangerButton} btn-sm`}
+                      onClick={() => {
+                        reset();
+                        setConfirmReset(false);
+                        setAnnouncement('Progress reset.');
+                      }}
+                    >
+                      Reset progress
+                    </button>
+                    {progress.reviewer ? (
+                      <button
+                        type="button"
+                        className={`${secondaryButton} btn-sm`}
+                        onClick={() => {
+                          update(resetReviewer);
+                          setConfirmReset(false);
+                          setAnnouncement('Reviewer marks cleared.');
+                        }}
+                      >
+                        Reviewer only
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className={smallGhostButton}
+                      onClick={() => setConfirmReset(false)}
+                    >
+                      Keep it
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <button
                   type="button"
-                  className={smallGhostButton}
+                  className={`${smallGhostButton} -ml-3.5`}
                   onClick={() => setConfirmReset(true)}
                 >
                   Reset progress…
                 </button>
               )}
             </div>
-          </section>
-        </div>
-
-        <aside className="lg:sticky lg:top-6 lg:self-start">
-          <FocusTimer onFocusComplete={onFocusComplete} />
+          </AsideSection>
         </aside>
       </div>
       <p aria-live="polite" className="sr-only">
@@ -266,24 +317,220 @@ export function StudyPage() {
   );
 }
 
-function Count({
+/** The one suggested next step, with the reason in plain words. */
+function UpNext({
+  step,
+  hasCards,
+  hasTopics,
+}: {
+  step: NextStep;
+  hasCards: boolean;
+  hasTopics: boolean;
+}) {
+  const id = useId();
+  let heading: string;
+  let text: ReactNode;
+  let action: ReactNode = null;
+  switch (step.kind) {
+    case 'nothing':
+      return (
+        <section className="border-t border-ink pt-5" aria-labelledby={id}>
+          <h2 id={id} className="text-heading font-semibold">
+            Nothing to study yet
+          </h2>
+          <p className="mt-1 max-w-prose text-ui text-ink-muted">
+            These notes have no topics, flashcards or quiz questions yet.{' '}
+            <Link to="/review?section=flashcards" className={`${textLink} underline`}>
+              Add some in Review
+            </Link>
+            .
+          </p>
+        </section>
+      );
+    case 'start-reviewer':
+      heading = 'Start with a read-through';
+      text = `Go through the ${plural(step.topics, 'topic', 'topics')} one at a time, then test yourself.`;
+      action = (
+        <Link to="/study/reviewer" className={primaryButton}>
+          Start reading
+        </Link>
+      );
+      break;
+    case 'due-cards':
+      heading = step.count === 1 ? '1 flashcard is due' : `${step.count} flashcards are due`;
+      text = 'New cards and cards whose wait is over. Going through them now keeps them fresh.';
+      action = (
+        <Link to="/study/flashcards?mode=due" className={primaryButton}>
+          Study due cards ({step.count})
+        </Link>
+      );
+      break;
+    case 'retake-missed':
+      heading = `${plural(step.count, 'question', 'questions')} missed last time`;
+      text = 'Try them again while the explanations are fresh.';
+      action = (
+        <Link to="/study/quiz?mode=incorrect" className={primaryButton}>
+          Retake missed ({step.count})
+        </Link>
+      );
+      break;
+    case 'look-again':
+      heading = `${plural(step.count, 'topic', 'topics')} to look at again`;
+      text = 'You marked these “Look again” while reading.';
+      action = (
+        <Link to="/study/reviewer?mode=again" className={primaryButton}>
+          Read them again ({step.count})
+        </Link>
+      );
+      break;
+    case 'continue-reviewer':
+      heading = 'Continue your read-through';
+      text = `Pick up at topic ${step.at} of ${step.total}.`;
+      action = (
+        <Link to="/study/reviewer" className={primaryButton}>
+          Continue at topic {step.at}
+        </Link>
+      );
+      break;
+    case 'take-quiz':
+      heading = 'Test yourself with the quiz';
+      text = `${plural(step.count, 'question', 'questions')}, not taken yet.`;
+      action = (
+        <Link to="/study/quiz?mode=all" className={primaryButton}>
+          Start the quiz
+        </Link>
+      );
+      break;
+    case 'caught-up':
+      heading = 'You’re up to date';
+      text = 'Nothing is due and nothing is marked to look at again.';
+      action = hasTopics ? (
+        <Link to="/study/reviewer" className={secondaryButton}>
+          Read through again
+        </Link>
+      ) : hasCards ? (
+        <Link to="/study/flashcards?mode=all" className={secondaryButton}>
+          Go over all cards
+        </Link>
+      ) : null;
+      break;
+  }
+  return (
+    <section className="border-t border-ink pt-5" aria-labelledby={id}>
+      <p className="label">Up next</p>
+      <h2 id={id} className="mt-1 text-[1.375rem] leading-tight font-semibold tracking-tight">
+        {heading}
+      </h2>
+      <p className="mt-2 max-w-prose text-ui text-ink-muted">{text}</p>
+      {action ? <div className="mt-5 flex flex-wrap gap-2">{action}</div> : null}
+      {step.kind === 'start-reviewer' && hasCards ? (
+        <Link to="/study/flashcards?mode=all" className={`${ghostButton} mt-1 -ml-5`}>
+          Skip to flashcards
+        </Link>
+      ) : null}
+    </section>
+  );
+}
+
+/** One way to study: name, one line on what it is, honest counts and its entry points. */
+function ModeRow({
+  title,
+  description,
+  stats,
+  note,
+  actions,
+}: {
+  title: string;
+  description: string;
+  stats: ReadonlyArray<readonly [string, number | string]>;
+  note?: ReactNode;
+  actions: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section
+      aria-labelledby={id}
+      className="grid gap-x-8 gap-y-3 border-t border-line py-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
+    >
+      <div className="min-w-0">
+        <h2 id={id} className="text-heading font-semibold">
+          {title}
+        </h2>
+        <p className="text-small text-ink-subtle">{description}</p>
+        <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-small text-ink-muted">
+          {stats.map(([label, value]) => (
+            // dt first for screen readers ("due: 3"); shown number-first ("3 due").
+            <div key={label} className="inline-flex flex-row-reverse items-baseline gap-1">
+              <dt>{label}</dt>
+              <dd className="font-mono text-ink tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {note ? <div className="mt-2 text-small text-ink-subtle">{note}</div> : null}
+      </div>
+      <div className="flex flex-wrap gap-2 sm:justify-end">{actions}</div>
+    </section>
+  );
+}
+
+function AsideSection({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="border-t border-line pt-4">
+      <h2 id={id} className="text-heading font-semibold">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function Row({
   label,
   value,
-  text = false,
+  mono = false,
 }: {
   label: string;
   value: number | string;
-  /** Plain text (a date) rather than a number. */
-  text?: boolean;
+  mono?: boolean;
 }) {
   return (
-    <div className="min-w-0">
-      <dt className="label">{label}</dt>
-      <dd
-        className={`mt-1 ${text ? 'text-small text-ink' : 'font-mono text-heading text-ink tabular-nums'}`}
-      >
-        {value}
-      </dd>
+    <div className="flex items-baseline justify-between gap-4 py-2">
+      <dt className="text-ink-subtle">{label}</dt>
+      <dd className={mono ? 'font-mono text-ink tabular-nums' : 'text-right text-ink'}>{value}</dd>
     </div>
   );
+}
+
+interface NeedsWorkItem {
+  key: string;
+  title: string;
+  detail: string;
+}
+
+/** Topics with cards still learning, questions missed, or a "look again" mark from the Reviewer. */
+function needsWorkList(summary: ProgressSummary, reviewer: ReviewerSummary): NeedsWorkItem[] {
+  const again = new Set(reviewer.againTopics.map((t) => t.id));
+  const details = (learning: number, missed: number, lookAgain: boolean) =>
+    [
+      lookAgain ? 'marked to look at again' : null,
+      learning > 0 ? `${plural(learning, 'card', 'cards')} still learning` : null,
+      missed > 0 ? `${plural(missed, 'question', 'questions')} missed` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  const items: NeedsWorkItem[] = summary.difficultTopics.map((t) => ({
+    key: t.topicId ?? '__none',
+    title: t.title,
+    detail: details(
+      t.learningCards,
+      t.incorrectQuestions,
+      t.topicId !== null && again.has(t.topicId),
+    ),
+  }));
+  const listed = new Set(summary.difficultTopics.map((t) => t.topicId));
+  for (const t of reviewer.againTopics) {
+    if (!listed.has(t.id)) items.push({ key: t.id, title: t.title, detail: details(0, 0, true) });
+  }
+  return items.slice(0, 6);
 }

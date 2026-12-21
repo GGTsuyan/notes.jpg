@@ -115,7 +115,7 @@ export function FocusTimer({
   const done = timer.status === 'done';
 
   return (
-    <div className="panel p-4 sm:p-5" aria-labelledby="focus-timer-title">
+    <div className="border-t border-line pt-4" aria-labelledby="focus-timer-title">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="focus-timer-title" className="text-heading font-semibold">
           Focus timer

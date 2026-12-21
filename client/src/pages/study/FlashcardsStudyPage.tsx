@@ -3,7 +3,7 @@ import { Shuffle } from 'lucide-react';
 import { useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 import { FlashcardSession } from '../../components/study/FlashcardSession';
-import { StudyLayout } from '../../components/study/StudyLayout';
+import { StudyLayout, TopicFilterNote } from '../../components/study/StudyLayout';
 import { ICON_STROKE } from '../../components/ui';
 import { useSession } from '../../state/context';
 import { useStudyProgress } from '../../state/progressStore';
@@ -25,10 +25,15 @@ export function FlashcardsStudyPage() {
   const [params, setParams] = useSearchParams();
   // Without a mode in the link: due cards if there are any, else all. Fixed for this visit, so
   // marking cards never switches the session under the student.
+  // `?topic=<id>` (from the Reviewer) narrows the session to that topic's cards.
+  const topic = data?.topics.find((t) => t.id === params.get('topic'));
+  const cards = data
+    ? topic
+      ? data.flashcards.filter((c) => c.topicId === topic.id)
+      : data.flashcards
+    : [];
   const [defaultMode] = useState<FlashcardMode>(() =>
-    data && buildFlashcardQueue(data.flashcards, progress, 'due', new Date()).length > 0
-      ? 'due'
-      : 'all',
+    data && buildFlashcardQueue(cards, progress, 'due', new Date()).length > 0 ? 'due' : 'all',
   );
   const [shuffled, setShuffled] = useState(false);
 
@@ -38,14 +43,22 @@ export function FlashcardsStudyPage() {
   const mode: FlashcardMode = parsed.success ? parsed.data : defaultMode;
   const now = new Date();
   const counts: Record<FlashcardMode, number> = {
-    due: buildFlashcardQueue(data.flashcards, progress, 'due', now).length,
-    learning: buildFlashcardQueue(data.flashcards, progress, 'learning', now).length,
-    all: buildFlashcardQueue(data.flashcards, progress, 'all', now).length,
+    due: buildFlashcardQueue(cards, progress, 'due', now).length,
+    learning: buildFlashcardQueue(cards, progress, 'learning', now).length,
+    all: buildFlashcardQueue(cards, progress, 'all', now).length,
   };
-  const chooseMode = (next: FlashcardMode) => setParams({ mode: next }, { replace: true });
+  const chooseMode = (next: FlashcardMode) =>
+    setParams(topic ? { mode: next, topic: topic.id } : { mode: next }, { replace: true });
 
   return (
     <StudyLayout title="Flashcards" notesTitle={data.title}>
+      {topic ? (
+        <TopicFilterNote
+          title={topic.title}
+          what="cards"
+          onClear={() => setParams({ mode }, { replace: true })}
+        />
+      ) : null}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div role="group" aria-label="Cards to study" className="flex flex-wrap gap-2">
           {MODES.map((m) => (
@@ -79,8 +92,8 @@ export function FlashcardsStudyPage() {
       ) : null}
 
       <FlashcardSession
-        key={`${mode}-${shuffled ? 'shuffled' : 'ordered'}`}
-        cards={data.flashcards}
+        key={`${mode}-${shuffled ? 'shuffled' : 'ordered'}-${topic?.id ?? 'all'}`}
+        cards={cards}
         topics={data.topics}
         mode={mode}
         shuffled={shuffled}

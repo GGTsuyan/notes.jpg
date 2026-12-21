@@ -39,14 +39,19 @@ describe('reload with the session only in IndexedDB', () => {
       [IDB_DRAFT_KEY, { data: sampleStudyData, origin: null, savedAt: sampleStudyData.updatedAt }],
     ]);
 
-  it.each(['/review', '/study', '/study/flashcards', '/study/quiz', '/export', '/add-pages'])(
-    'stays on %s',
-    async (path) => {
-      load(path, withDraft());
-      expect(await screen.findByText(sampleStudyData.title, { exact: false })).toBeInTheDocument();
-      expect(screen.getByTestId('where')).toHaveTextContent(new RegExp(`^${path}$`));
-    },
-  );
+  it.each([
+    '/review',
+    '/study',
+    '/study/flashcards',
+    '/study/quiz',
+    '/study/reviewer',
+    '/export',
+    '/add-pages',
+  ])('stays on %s', async (path) => {
+    load(path, withDraft());
+    expect(await screen.findByText(sampleStudyData.title, { exact: false })).toBeInTheDocument();
+    expect(screen.getByTestId('where')).toHaveTextContent(new RegExp(`^${path}$`));
+  });
 
   it('stays on /preview while the uploads are restored', async () => {
     const item = makeItem('a.jpg');
