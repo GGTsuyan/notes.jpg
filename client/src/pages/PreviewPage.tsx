@@ -1,11 +1,15 @@
-import { useState } from 'react';
+import { LIMITS } from '@notes-jpg/shared';
+import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import { AddFilesTile } from '../components/AddFilesTile';
 import { ErrorList } from '../components/ErrorList';
 import { PageTile } from '../components/PageTile';
+import { PageZoom } from '../components/PageZoom';
 import { ProcessingPanel } from '../components/ProcessingPanel';
-import { primaryButton } from '../components/ui';
-import { validateFiles } from '../lib/validation';
+import { SelectBar } from '../components/SelectBar';
+import { primaryButton, smallGhostButton } from '../components/ui';
+import { formatBytes } from '../lib/files';
+import { filesLeftText, maxInputBytes, summarizeAdded, validateFiles } from '../lib/validation';
 import { useSession } from '../state/context';
 
 export function PreviewPage() {
@@ -13,14 +17,37 @@ export function PreviewPage() {
   const { state, limits } = session;
   const navigate = useNavigate();
   const [errors, setErrors] = useState<string[]>([]);
+  /** Visible line after files are picked: added / skipped / not added. */
+  const [addedNote, setAddedNote] = useState('');
   const [announcement, setAnnouncement] = useState('');
   const [dragId, setDragId] = useState<string | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
+  const [zoomId, setZoomId] = useState<string | null>(null);
+  const zoomTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const selectToggleRef = useRef<HTMLButtonElement>(null);
+  /** Guards against a second "Process notes" (double click) while one request runs. */
+  const runningRef = useRef(false);
+  const cancelledRef = useRef(false);
+  /** Element to focus after a dialog or mode closes (a new object each time, so it always runs). */
+  /** `'select'` means the Select button, which only exists again after the mode ends. */
+  const [restoreFocus, setRestoreFocus] = useState<{ el: HTMLElement | 'select' | null } | null>(
+    null,
+  );
 
-  if (state.files.length === 0) return <Navigate to="/" replace />;
+  useEffect(() => {
+    const el = restoreFocus?.el === 'select' ? selectToggleRef.current : restoreFocus?.el;
+    if (el?.isConnected) el.focus();
+  }, [restoreFocus]);
+
+  if (state.files.length === 0) return session.restoring ? null : <Navigate to="/" replace />;
 
   const busy = state.status === 'uploading' || state.status === 'processing';
   const total = state.files.length;
+  const zoomIndex = zoomId ? state.files.findIndex((f) => f.id === zoomId) : -1;
+  // Only ids still in the list count (a page may have been removed another way).
+  const selected = state.files.filter((f) => selectedIds.has(f.id)).map((f) => f.id);
 
   const move = (id: string, toIndex: number) => {
     const item = state.files.find((f) => f.id === id);
@@ -36,21 +63,80 @@ export function PreviewPage() {
   };
 
   const addMore = (incoming: File[]) => {
-    const { accepted, errors: problems } = validateFiles(
+    const result = validateFiles(
       incoming,
       state.files.map((f) => f.file),
       limits,
     );
-    session.addFiles(accepted);
-    setErrors(problems);
-    if (accepted.length > 0) {
-      setAnnouncement(`${accepted.length} ${accepted.length === 1 ? 'file' : 'files'} added.`);
-    }
+    session.addFiles(result.accepted);
+    setErrors(result.errors);
+    const note = summarizeAdded(result);
+    setAddedNote(note);
+    setAnnouncement(note ? `${note}.` : '');
   };
 
   const runProcess = async () => {
-    const ok = await session.process();
-    if (ok) navigate('/review');
+    if (runningRef.current) return;
+    runningRef.current = true;
+    cancelledRef.current = false;
+    setSelectMode(false);
+    try {
+      const ok = await session.process();
+      if (ok) navigate('/review');
+      // Cancelling while the answer is being read can surface as an error: the user asked to
+      // stop, so go straight back to the pages instead.
+      else if (cancelledRef.current) session.dismissError();
+    } finally {
+      runningRef.current = false;
+    }
+  };
+
+  const cancel = () => {
+    cancelledRef.current = true;
+    session.cancelProcessing();
+  };
+
+  const toggleSelected = (id: string) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const startSelect = () => {
+    setSelectedIds(new Set());
+    setSelectMode(true);
+  };
+
+  const endSelect = () => {
+    setSelectMode(false);
+    setSelectedIds(new Set());
+    setRestoreFocus({ el: 'select' });
+  };
+
+  const removeSelected = () => {
+    const count = selected.length;
+    for (const id of selected) session.removeFile(id);
+    setAnnouncement(`${count} ${count === 1 ? 'page' : 'pages'} removed.`);
+    endSelect();
+  };
+
+  const openZoom = (id: string, trigger: HTMLButtonElement) => {
+    zoomTriggerRef.current = trigger;
+    setZoomId(id);
+  };
+
+  const closeZoom = () => {
+    // Return focus to the tile of the page that was last shown (or the one that opened it).
+    const last = zoomId ? state.files.find((f) => f.id === zoomId) : undefined;
+    const tileButton = last
+      ? document.querySelector<HTMLButtonElement>(
+          `[data-zoom-for="${CSS.escape(last.id)}"] button[aria-label^="View "]`,
+        )
+      : null;
+    setZoomId(null);
+    setRestoreFocus({ el: tileButton ?? zoomTriggerRef.current });
   };
 
   const pdfPagesKnown = state.files.every((f) => f.kind === 'image' || f.pageCount !== undefined);
@@ -61,6 +147,7 @@ export function PreviewPage() {
   const summary =
     `${total} ${total === 1 ? 'file' : 'files'}` +
     (pdfPagesKnown ? ` · ${pageTotal} ${pageTotal === 1 ? 'page' : 'pages'}` : '');
+  const tooManyPages = pdfPagesKnown && pageTotal > LIMITS.maxPages;
 
   const endDrag = () => {
     setDragId(null);
@@ -71,12 +158,49 @@ export function PreviewPage() {
     <section className="mx-auto w-full max-w-4xl pt-4 pb-32 sm:pt-8">
       <h1 className="text-title font-semibold">Preview pages</h1>
       <p className="mt-2 max-w-prose text-ui text-ink-muted">
-        Pages are read in this order. Drag to reorder, or use the arrows.
+        Pages are read in this order. Drag to reorder, or use the arrows. Tap a page to see it
+        larger.
       </p>
+
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line pb-3">
+        <p className="text-small text-ink-subtle" data-testid="files-left">
+          {total >= limits.maxFiles
+            ? 'File limit reached'
+            : `You can add ${filesLeftText(total, limits)}`}{' '}
+          <span className="whitespace-nowrap">
+            (up to <span className="font-mono">{limits.maxFiles}</span> · photos{' '}
+            {formatBytes(maxInputBytes('image', limits))}, PDFs {formatBytes(limits.maxFileBytes)}{' '}
+            each)
+          </span>
+        </p>
+        {selectMode ? (
+          <button
+            type="button"
+            className={`${smallGhostButton} -mx-3`}
+            onClick={() =>
+              setSelectedIds(
+                selected.length === total ? new Set() : new Set(state.files.map((f) => f.id)),
+              )
+            }
+          >
+            {selected.length === total ? 'Clear selection' : 'Select all'}
+          </button>
+        ) : (
+          <button
+            ref={selectToggleRef}
+            type="button"
+            className={`${smallGhostButton} -mx-3`}
+            disabled={busy}
+            onClick={startSelect}
+          >
+            Select
+          </button>
+        )}
+      </div>
 
       <ol
         aria-label="Pages"
-        className="mt-8 grid grid-cols-2 gap-x-4 gap-y-6 min-[480px]:grid-cols-3 sm:grid-cols-4 sm:gap-x-5 md:grid-cols-5"
+        className="mt-6 grid grid-cols-2 gap-x-4 gap-y-6 min-[480px]:grid-cols-3 sm:grid-cols-4 sm:gap-x-5 md:grid-cols-5"
       >
         {state.files.map((item, index) => (
           <PageTile
@@ -97,24 +221,60 @@ export function PreviewPage() {
               endDrag();
             }}
             onDragEnd={endDrag}
+            onZoom={openZoom}
+            selectMode={selectMode}
+            selected={selectedIds.has(item.id)}
+            onToggleSelect={toggleSelected}
           />
         ))}
-        <AddFilesTile onFiles={addMore} disabled={busy} remaining={limits.maxFiles - total} />
+        {selectMode ? null : (
+          <AddFilesTile
+            onFiles={addMore}
+            disabled={busy}
+            remaining={limits.maxFiles - total}
+            maxFiles={limits.maxFiles}
+          />
+        )}
       </ol>
 
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>
 
-      <ErrorList errors={errors} className="mt-6" />
+      {addedNote ? (
+        <p data-testid="added-note" className="mt-6 text-small text-ink-muted">
+          {addedNote}
+        </p>
+      ) : null}
+      <ErrorList errors={errors} className={addedNote ? 'mt-2' : 'mt-6'} />
+
+      {tooManyPages ? (
+        <p role="alert" className="notice notice-warn mt-6 text-ink">
+          These files have {pageTotal} pages. Up to {LIMITS.maxPages} pages can be read at once —
+          remove {pageTotal - LIMITS.maxPages}{' '}
+          {pageTotal - LIMITS.maxPages === 1 ? 'page' : 'pages'} or split the PDF, then add the rest
+          later with “Add pages”.
+        </p>
+      ) : null}
 
       {state.status === 'idle' ? (
         <div className="action-bar">
           <div className="action-bar-inner max-w-4xl">
-            <p className="text-small text-ink-muted">{summary}</p>
-            <button type="button" className={primaryButton} onClick={() => void runProcess()}>
-              Process notes
-            </button>
+            {selectMode ? (
+              <SelectBar
+                count={selected.length}
+                total={total}
+                onRemove={removeSelected}
+                onDone={endSelect}
+              />
+            ) : (
+              <>
+                <p className="text-small text-ink-muted">{summary}</p>
+                <button type="button" className={primaryButton} onClick={() => void runProcess()}>
+                  Process notes
+                </button>
+              </>
+            )}
           </div>
         </div>
       ) : (
@@ -123,12 +283,24 @@ export function PreviewPage() {
             status={state.status}
             error={state.error}
             fileCount={total}
-            onCancel={session.cancelProcessing}
+            onCancel={cancel}
             onRetry={() => void runProcess()}
             onDismiss={session.dismissError}
           />
         </div>
       )}
+
+      {zoomIndex >= 0 ? (
+        <PageZoom
+          items={state.files}
+          index={zoomIndex}
+          onIndex={(i) => {
+            const next = state.files[i];
+            if (next) setZoomId(next.id);
+          }}
+          onClose={closeZoom}
+        />
+      ) : null}
     </section>
   );
 }

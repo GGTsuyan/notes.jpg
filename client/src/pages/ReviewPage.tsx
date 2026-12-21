@@ -7,19 +7,30 @@ import { EditorContext, type EditorApi } from '../components/review/editorContex
 import { TextField } from '../components/review/fields';
 import { FlashcardsEditor } from '../components/review/FlashcardsEditor';
 import { MindMapEditor } from '../components/review/MindMapEditor';
+import { MindMapView } from '../components/review/MindMapView';
+import { SearchBox } from '../components/review/SearchBox';
 import { PagesEditor } from '../components/review/PagesEditor';
 import { QuizEditor } from '../components/review/QuizEditor';
 import { SectionTabs, type TabDef } from '../components/review/SectionTabs';
 import { TopicsEditor } from '../components/review/TopicsEditor';
 import { UndoToast } from '../components/review/UndoToast';
-import { ICON_STROKE, iconButton, primaryButton, textLink } from '../components/ui';
+import {
+  ICON_STROKE,
+  iconButton,
+  primaryButton,
+  secondaryButton,
+  smallGhostButton,
+  textLink,
+} from '../components/ui';
+import type { SearchEntry } from '../lib/search';
 import { fieldId, findIssues, isReviewSection, type ReviewSection } from '../lib/issues';
 import { describeMerge } from '../lib/mergeSummary';
 import type { OpenOutcome } from '../state/context';
 import { useSession } from '../state/context';
 
 export function ReviewPage() {
-  const { state, editStudy, newId, canUndo, undoRemoval, dismissUndo } = useSession();
+  const { state, editStudy, newId, canUndo, undoRemoval, dismissUndo, draftSave, restoring } =
+    useSession();
   const data = state.studyData;
   const [params] = useSearchParams();
   const location = useLocation();
@@ -50,6 +61,10 @@ export function ReviewPage() {
   const [section, setSection] = useState<ReviewSection>(
     isReviewSection(requestedSection) ? requestedSection : 'summary',
   );
+  // Mind map: the outline is the editor; the map is an interactive view of the same tree.
+  const [mapView, setMapView] = useState<'outline' | 'map'>(
+    params.get('view') === 'map' ? 'map' : 'outline',
+  );
   // Arriving from the export page's issue list reveals every empty field at once.
   const [revealIssues, setRevealIssues] = useState(requestedFocus !== null);
   const [announcement, setAnnouncement] = useState('');
@@ -71,6 +86,7 @@ export function ReviewPage() {
 
   const [focusTarget, setFocusTarget] = useState<string | null>(requestedFocus);
   const focusField = useCallback((id: string) => {
+    if (id.startsWith('edit-node-')) setMapView('outline');
     focusRef.current = id;
     setFocusTarget(id);
     setFocusTick((t) => t + 1);
@@ -85,7 +101,7 @@ export function ReviewPage() {
 
   const issues = useMemo(() => (data ? findIssues(data) : []), [data]);
 
-  if (!data) return <Navigate to="/" replace />;
+  if (!data) return restoring ? null : <Navigate to="/" replace />;
 
   const flagged = new Set(issues.map((i) => i.section));
   const tabs: TabDef<ReviewSection>[] = [
@@ -105,6 +121,12 @@ export function ReviewPage() {
     data.language.length > 0 ? data.language.join(', ') : undefined,
     state.origin ? `opened from ${state.origin.filename}` : undefined,
   ].filter(Boolean);
+
+  const openSearchResult = (entry: SearchEntry) => {
+    setSection(entry.section);
+    focusField(entry.fieldId);
+    announce(`Opened ${entry.where}`);
+  };
 
   const showFirstIssue = () => {
     const first = issues[0];
@@ -202,6 +224,10 @@ export function ReviewPage() {
           </div>
         ) : null}
 
+        <div className="mt-5">
+          <SearchBox data={data} onOpen={openSearchResult} />
+        </div>
+
         <div className="mt-6 md:mt-8 md:grid md:grid-cols-[11rem_minmax(0,1fr)] md:gap-10">
           <SectionTabs tabs={tabs} active={section} onChange={setSection} idPrefix={idPrefix} />
           <div
@@ -218,7 +244,31 @@ export function ReviewPage() {
               <FlashcardsEditor flashcards={data.flashcards} topics={data.topics} />
             ) : null}
             {section === 'quiz' ? <QuizEditor quiz={data.quiz} topics={data.topics} /> : null}
-            {section === 'mindmap' ? <MindMapEditor root={data.mindMap} /> : null}
+            {section === 'mindmap' ? (
+              <>
+                <div role="group" aria-label="Mind map view" className="flex gap-1 pt-1">
+                  {(['outline', 'map'] as const).map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      aria-pressed={mapView === v}
+                      onClick={() => setMapView(v)}
+                      className={`${smallGhostButton} ${mapView === v ? '!bg-sunken !text-ink' : ''}`}
+                    >
+                      {v === 'outline' ? 'Edit outline' : 'Explore map'}
+                    </button>
+                  ))}
+                </div>
+                {mapView === 'map' ? (
+                  <MindMapView
+                    root={data.mindMap}
+                    onEdit={(nodeId) => focusField(fieldId.node(nodeId))}
+                  />
+                ) : (
+                  <MindMapEditor root={data.mindMap} />
+                )}
+              </>
+            ) : null}
             {section === 'pages' ? <PagesEditor pages={data.pages} /> : null}
           </div>
         </div>
@@ -239,13 +289,25 @@ export function ReviewPage() {
                 </button>
               </p>
             ) : (
-              <p className="min-w-0 text-small text-ink-subtle">
-                Changes are saved in this browser as you type.
+              <p
+                className={`min-w-0 text-small ${draftSave === 'failed' ? 'text-danger' : 'text-ink-subtle'}`}
+                data-testid="save-status"
+              >
+                {draftSave === 'failed'
+                  ? 'Couldn’t save in this browser (storage is full or off). Export to keep your changes.'
+                  : draftSave === 'pending'
+                    ? 'Saving…'
+                    : 'Changes are saved in this browser as you type.'}
               </p>
             )}
-            <Link to="/export" className={primaryButton}>
-              Continue to export
-            </Link>
+            <div className="flex shrink-0 gap-2">
+              <Link to="/study" className={secondaryButton}>
+                Study
+              </Link>
+              <Link to="/export" className={primaryButton}>
+                Continue to export
+              </Link>
+            </div>
           </div>
         </div>
 

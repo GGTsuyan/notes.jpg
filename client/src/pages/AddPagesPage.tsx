@@ -8,7 +8,12 @@ import { ProcessingPanel } from '../components/ProcessingPanel';
 import { ICON_STROKE, iconButton, primaryButton, textLink } from '../components/ui';
 import { splitExports } from '../lib/exportFiles';
 import { formatBytes } from '../lib/files';
-import { FILE_INPUT_ACCEPT, validateFiles, type AcceptedFile } from '../lib/validation';
+import {
+  FILE_INPUT_ACCEPT,
+  summarizeAdded,
+  validateFiles,
+  type AcceptedFile,
+} from '../lib/validation';
 import { useSession } from '../state/context';
 
 /**
@@ -17,40 +22,52 @@ import { useSession } from '../state/context';
  * every existing page and edit stays as it is. Original pages are never read again.
  */
 export function AddPagesPage() {
-  const { state, limits, addPages, cancelProcessing, dismissError } = useSession();
+  const { state, limits, addPages, cancelProcessing, dismissError, restoring } = useSession();
   const navigate = useNavigate();
   const [selected, setSelected] = useState<AcceptedFile[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
   /** Set once "Read" is pressed, so an error left over from another screen isn't shown here. */
   const [attempted, setAttempted] = useState(false);
+  /** Visible line after files are picked: added / skipped / not added. */
+  const [addedNote, setAddedNote] = useState('');
   const moreRef = useRef<HTMLInputElement>(null);
+  /** Guards against a second request (double click) while one runs. */
+  const runningRef = useRef(false);
+  const cancelledRef = useRef(false);
   const data = state.studyData;
 
-  if (!data) return <Navigate to="/" replace />;
+  if (!data) return restoring ? null : <Navigate to="/" replace />;
 
   const busy = state.status === 'uploading' || state.status === 'processing';
   const pagesLeft = LIMITS.maxPages - data.pages.length;
 
   const add = async (incoming: File[]) => {
     const { exports, pages } = await splitExports(incoming);
-    const { accepted, errors: problems } = validateFiles(
+    // Pages already in these notes are skipped (same name, size and date): only new pages are read.
+    const result = validateFiles(
       pages,
       selected.map((s) => s.file),
       limits,
+      {
+        known: [...state.files, ...state.keptOriginals].map((f) => f.file),
+        knownMessage: (name) => `${name} is already in these notes, so it was skipped.`,
+      },
     );
-    setSelected((prev) => [...prev, ...accepted]);
+    setSelected((prev) => [...prev, ...result.accepted]);
+    setAddedNote(summarizeAdded({ ...result, rejected: result.rejected + exports.length }));
     setErrors([
       ...exports.map(
         (f) =>
           `${f.name} is a notes.jpg file, not a page to read. Open it from the home page instead.`,
       ),
-      ...problems,
+      ...result.errors,
     ]);
   };
 
   const remove = (index: number) => setSelected((prev) => prev.filter((_, i) => i !== index));
 
   const run = async () => {
+    if (runningRef.current) return;
     if (selected.length > pagesLeft) {
       setErrors([
         `These notes already have ${data.pages.length} pages. You can add ${pagesLeft} more (the limit is ${LIMITS.maxPages}).`,
@@ -58,9 +75,23 @@ export function AddPagesPage() {
       return;
     }
     setErrors([]);
+    setAddedNote('');
     setAttempted(true);
-    const report = await addPages(selected.map((s) => s.file));
-    if (report) navigate('/review', { state: { added: report } });
+    runningRef.current = true;
+    cancelledRef.current = false;
+    try {
+      const report = await addPages(selected.map((s) => s.file));
+      if (report) navigate('/review', { state: { added: report } });
+      // A cancel while the answer is read can surface as an error: go back to the list instead.
+      else if (cancelledRef.current) dismissError();
+    } finally {
+      runningRef.current = false;
+    }
+  };
+
+  const cancel = () => {
+    cancelledRef.current = true;
+    cancelProcessing();
   };
 
   return (
@@ -70,6 +101,13 @@ export function AddPagesPage() {
         Only the new pages are read. They’re added to “{data.title.trim() || 'Untitled notes'}” —
         your existing pages and edits stay as they are.
       </p>
+      {pagesLeft > 0 ? (
+        <p className="mt-1 text-small text-ink-subtle" data-testid="pages-left">
+          These notes have <span className="font-mono">{data.pages.length}</span> of{' '}
+          <span className="font-mono">{LIMITS.maxPages}</span> pages, so you can add up to{' '}
+          <span className="font-mono">{pagesLeft}</span> more.
+        </p>
+      ) : null}
 
       {pagesLeft <= 0 ? (
         <p role="alert" className="notice notice-error mt-8 text-ui text-ink">
@@ -129,7 +167,14 @@ export function AddPagesPage() {
         </>
       )}
 
-      <ErrorList errors={errors} className="mt-5" />
+      <p
+        data-testid="added-note"
+        aria-live="polite"
+        className="mt-5 text-small text-ink-muted empty:hidden"
+      >
+        {addedNote}
+      </p>
+      <ErrorList errors={errors} className={addedNote ? 'mt-2' : 'mt-5'} />
 
       <div className="mt-10">
         {state.status === 'uploading' ||
@@ -139,7 +184,7 @@ export function AddPagesPage() {
             status={state.status}
             error={state.error}
             fileCount={selected.length}
-            onCancel={cancelProcessing}
+            onCancel={cancel}
             onRetry={() => void run()}
             onDismiss={dismissError}
           />

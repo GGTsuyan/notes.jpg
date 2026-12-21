@@ -192,28 +192,36 @@ describe('Open a notes.jpg file', () => {
     expect(screen.queryByText(/aren’t kept after the page is reloaded/)).not.toBeInTheDocument();
   });
 
-  it('asks before an opened file replaces the current draft (inline, Keep editing / Replace)', async () => {
+  it('previews an opened file before it replaces the current draft (inline, Cancel / Replace)', async () => {
     const user = userEvent.setup();
     const other: StudyData = { ...sampleStudyData, title: 'My unsaved chemistry draft' };
     const fetchImpl: FetchMock = vi.fn(async () => importOk());
     renderApp('/', { fetchImpl, initialState: { studyData: other }, draftDebounceMs: 0 });
 
     await user.upload(screen.getByLabelText('Open a notes.jpg file'), notesJpgFile());
-    const confirm = screen.getByTestId('replace-draft');
+    // The file is read (no AI) to show what's in it; nothing is replaced yet.
+    const confirm = await screen.findByTestId('replace-draft');
+    expect(urls(fetchImpl)).toEqual(['/api/import']);
+    expect(confirm).toHaveTextContent('Open “biology-notes-cells.jpg”?');
+    expect(confirm).toHaveTextContent('Biology Notes: Cells');
+    expect(confirm).toHaveTextContent('Biology');
+    expect(confirm).toHaveTextContent('2 pages · 2 topics · 2 flashcards');
+    expect(confirm).toHaveTextContent('1 original page');
     expect(confirm).toHaveTextContent(
       'replaces the notes you’re editing, “My unsaved chemistry draft”',
     );
-    expect(fetchImpl).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByTestId('replace-draft')).not.toBeInTheDocument();
-    expect(fetchImpl).not.toHaveBeenCalled();
     expect(screen.getByTestId('location')).toHaveTextContent('/');
+    expect(
+      screen.getByRole('link', { name: /continue editing “My unsaved chemistry draft”/i }),
+    ).toBeInTheDocument();
 
     await user.upload(screen.getByLabelText('Open a notes.jpg file'), notesJpgFile());
-    await user.click(screen.getByRole('button', { name: 'Replace and open' }));
+    await user.click(await screen.findByRole('button', { name: 'Replace current notes' }));
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/review'));
-    expect(urls(fetchImpl)).toEqual(['/api/import']);
+    expect(urls(fetchImpl)).toEqual(['/api/import', '/api/import']);
     expect(screen.getByLabelText('Document title')).toHaveValue('Biology Notes: Cells');
   });
 

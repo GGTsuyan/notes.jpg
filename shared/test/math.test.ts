@@ -15,12 +15,22 @@ import {
 } from '../src/index.js';
 
 const kinds = (text: string) =>
-  splitMath(text).map((s) => (s.kind === 'text' ? `T:${s.text}` : `${s.display ? 'D' : 'I'}:${s.tex}`));
+  splitMath(text).map((s) =>
+    s.kind === 'text' ? `T:${s.text}` : `${s.display ? 'D' : 'I'}:${s.tex}`,
+  );
 
 describe('splitMath', () => {
   it('finds inline and display math', () => {
-    expect(kinds('Speed $v = \\frac{d}{t}$ in m/s')).toEqual(['T:Speed ', 'I:v = \\frac{d}{t}', 'T: in m/s']);
-    expect(kinds('Solution:\n$$a = 2.78$$\nAnswer')).toEqual(['T:Solution:\n', 'D:a = 2.78', 'T:\nAnswer']);
+    expect(kinds('Speed $v = \\frac{d}{t}$ in m/s')).toEqual([
+      'T:Speed ',
+      'I:v = \\frac{d}{t}',
+      'T: in m/s',
+    ]);
+    expect(kinds('Solution:\n$$a = 2.78$$\nAnswer')).toEqual([
+      'T:Solution:\n',
+      'D:a = 2.78',
+      'T:\nAnswer',
+    ]);
     expect(kinds('$$\na = b\n+ c\n$$')).toEqual(['D:a = b\n+ c']);
   });
 
@@ -39,7 +49,11 @@ describe('splitMath', () => {
       'US$20 vs $30',
     ]) {
       expect(hasMath(text), text).toBe(false);
-      expect(splitMath(text).map((s) => (s.kind === 'text' ? s.text : '')).join('')).toBe(text);
+      expect(
+        splitMath(text)
+          .map((s) => (s.kind === 'text' ? s.text : ''))
+          .join(''),
+      ).toBe(text);
     }
     // Money next to real math.
     expect(kinds('$10 tip and $x^2$')).toEqual(['T:$10 tip and ', 'I:x^2']);
@@ -58,7 +72,8 @@ describe('splitMath', () => {
   });
 
   it('returns text without $ unchanged and allocation-free', () => {
-    const plain = 'Ang mitochondria ay powerhouse ng cell.\n- identification\n- provisions (Art. 3)';
+    const plain =
+      'Ang mitochondria ay powerhouse ng cell.\n- identification\n- provisions (Art. 3)';
     expect(splitMath(plain)).toEqual([{ kind: 'text', text: plain }]);
     expect(mathToPlainText(plain)).toBe(plain);
     expect(splitMath('')).toEqual([]);
@@ -91,12 +106,14 @@ describe('latexToUnicode', () => {
   });
 
   it('puts matrices and aligned steps on their own lines in display mode', () => {
-    expect(latexToUnicode('\\begin{bmatrix} 1 & 2 \\\\ 3 & 4 \\end{bmatrix}', { display: true })).toBe(
-      '[1 2]\n[3 4]',
-    );
+    expect(
+      latexToUnicode('\\begin{bmatrix} 1 & 2 \\\\ 3 & 4 \\end{bmatrix}', { display: true }),
+    ).toBe('[1 2]\n[3 4]');
     expect(latexToUnicode('\\begin{bmatrix} 1 & 2 \\\\ 3 & 4 \\end{bmatrix}')).toBe('[1 2; 3 4]');
     expect(
-      latexToUnicode('\\begin{aligned} a &= 9.81(0.5) \\\\ &= 4.9 \\end{aligned}', { display: true }),
+      latexToUnicode('\\begin{aligned} a &= 9.81(0.5) \\\\ &= 4.9 \\end{aligned}', {
+        display: true,
+      }),
     ).toBe('a = 9.81(0.5)\n= 4.9');
   });
 
@@ -126,9 +143,9 @@ describe('latexToUnicode', () => {
 
 describe('mathToPlainText', () => {
   it('converts every math span and puts display math on its own line', () => {
-    expect(mathToPlainText('Given: $m = 12\\ \\mathrm{kg}$\n$$a = \\frac{F}{m}$$\nAnswer: \\$5')).toBe(
-      'Given: m = 12 kg\na = F/m\nAnswer: $5',
-    );
+    expect(
+      mathToPlainText('Given: $m = 12\\ \\mathrm{kg}$\n$$a = \\frac{F}{m}$$\nAnswer: \\$5'),
+    ).toBe('Given: m = 12 kg\na = F/m\nAnswer: $5');
   });
 });
 
@@ -179,7 +196,9 @@ describe('wrapBareLatex', () => {
 describe('repairLatexEscapes', () => {
   it('restores backslashes a JSON escape swallowed', () => {
     expect(repairLatexEscapes('$\frac{1}{2}$')).toBe('$\\frac{1}{2}$');
-    expect(repairLatexEscapes('$\theta = 30^{\\circ}$ and $\times$')).toBe('$\\theta = 30^{\\circ}$ and $\\times$');
+    expect(repairLatexEscapes('$\theta = 30^{\\circ}$ and $\times$')).toBe(
+      '$\\theta = 30^{\\circ}$ and $\\times$',
+    );
     expect(repairLatexEscapes('$\beta$')).toBe('$\\beta$');
     expect(repairLatexEscapes('lim_{x \to 0}')).toBe('lim_{x \\to 0}');
     // \n and \r only inside math.
@@ -209,7 +228,15 @@ describe('mathmlToTree', () => {
     expect(tree).toEqual([
       'math',
       { display: 'block' },
-      ['mrow', {}, ['mi', {}, 'x'], ['mo', { stretchy: 'false' }, '='], ['mfrac', {}, ['mn', {}, '1'], ['mn', {}, '2']], 'l', 'bad()'],
+      [
+        'mrow',
+        {},
+        ['mi', {}, 'x'],
+        ['mo', { stretchy: 'false' }, '='],
+        ['mfrac', {}, ['mn', {}, '1'], ['mn', {}, '2']],
+        'l',
+        'bad()',
+      ],
     ]);
     expect(isMathTree(tree)).toBe(true);
     expect(mathTreeText(tree!)).toBe('x=12lbad()');

@@ -8,9 +8,11 @@ interface ThumbnailProps {
   item: UploadItem;
   alt: string;
   onPageCount?: (id: string, pageCount: number) => void;
+  /** Width (CSS px) a PDF's first page is drawn at; larger for the zoomed view. */
+  pdfWidth?: number;
 }
 
-export function Thumbnail({ item, alt, onPageCount }: ThumbnailProps) {
+export function Thumbnail({ item, alt, onPageCount, pdfWidth }: ThumbnailProps) {
   if (item.kind === 'image') {
     return (
       <img
@@ -22,19 +24,19 @@ export function Thumbnail({ item, alt, onPageCount }: ThumbnailProps) {
       />
     );
   }
-  return <PdfThumbnail item={item} alt={alt} onPageCount={onPageCount} />;
+  return <PdfThumbnail item={item} alt={alt} onPageCount={onPageCount} pdfWidth={pdfWidth} />;
 }
 
 type PdfState = { status: 'loading' } | { status: 'ready'; url: string } | { status: 'error' };
 
-function PdfThumbnail({ item, alt, onPageCount }: ThumbnailProps) {
+function PdfThumbnail({ item, alt, onPageCount, pdfWidth }: ThumbnailProps) {
   const [pdf, setPdf] = useState<PdfState>({ status: 'loading' });
   const { file, id } = item;
 
   useEffect(() => {
     let cancelled = false;
     let url: string | null = null;
-    renderPdfThumbnail(file)
+    renderPdfThumbnail(file, pdfWidth)
       .then((thumb) => {
         url = thumb.url;
         if (cancelled) {
@@ -51,7 +53,7 @@ function PdfThumbnail({ item, alt, onPageCount }: ThumbnailProps) {
       cancelled = true;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [file, id, onPageCount]);
+  }, [file, id, onPageCount, pdfWidth]);
 
   if (pdf.status === 'ready') {
     return (

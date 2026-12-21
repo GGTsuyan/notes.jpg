@@ -265,12 +265,14 @@ test('export notes.jpg → reopen (no AI) → add a page → export biology-note
   api.reset();
   processCalls = 0;
   await page.getByLabel('Upload notes').setInputFiles(renamed);
-  // A draft exists (the v2 notes), so opening asks first — inline, nothing sent yet.
-  await expect(page.getByTestId('replace-draft')).toContainText(
-    'replaces the notes you’re editing',
-  );
-  expect(api.to('/api/import')).toHaveLength(0);
-  await page.getByRole('button', { name: 'Replace and open' }).click();
+  // A draft exists (the v2 notes), so the file is read first (one /api/import, no AI) and
+  // previewed inline; nothing is replaced until "Replace current notes".
+  const replace = page.getByTestId('replace-draft');
+  await expect(replace).toContainText('replaces the notes you’re editing');
+  await expect(replace).toContainText('1 original page');
+  expect(api.to('/api/import')).toHaveLength(1);
+  await expect(page).toHaveURL(/\/$/);
+  await page.getByRole('button', { name: 'Replace current notes' }).click();
   await expect(page).toHaveURL(/\/review$/);
   await expect(page.getByTestId('review-notice')).toContainText('1 original page was restored');
   expect(api.to('/api/import')).toHaveLength(1);
@@ -295,14 +297,15 @@ test('opens a standalone .html guide and a renamed notes.jpg; a normal photo is 
   await page
     .getByLabel('Open a notes.jpg file')
     .setInputFiles(path.join(HTML_FIXTURES_DIR, 'study-jpg.html'));
-  await page.getByRole('button', { name: 'Replace and open' }).click();
+  await page.getByRole('button', { name: 'Replace current notes' }).click();
   await expect(page).toHaveURL(/\/review$/);
   await expect(page.getByText(/opened from study-jpg\.html/)).toBeVisible();
 
   await page.goto('/');
+  // The file is read before anything is offered, so a normal photo is refused straight away.
   await page.getByLabel('Open a notes.jpg file').setInputFiles(PNG_FIXTURE);
-  await page.getByRole('button', { name: 'Replace and open' }).click();
   await expect(page.getByRole('alert')).toContainText('This file isn’t a notes.jpg export.');
+  await expect(page.getByTestId('replace-draft')).toHaveCount(0);
   await expect(page).toHaveURL(/\/$/);
   // The refused file didn't replace anything: the opened guide is still there to continue.
   await expect(page.getByRole('link', { name: /Continue editing/ })).toBeVisible();

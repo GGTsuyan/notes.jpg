@@ -7,6 +7,9 @@ import { HomePage } from './pages/HomePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { PreviewPage } from './pages/PreviewPage';
 import { ReviewPage } from './pages/ReviewPage';
+import { StudyPage } from './pages/StudyPage';
+import { FlashcardsStudyPage } from './pages/study/FlashcardsStudyPage';
+import { QuizStudyPage } from './pages/study/QuizStudyPage';
 
 export function App() {
   return (
@@ -15,6 +18,9 @@ export function App() {
         <Route index element={<HomePage />} />
         <Route path="preview" element={<PreviewPage />} />
         <Route path="review" element={<ReviewPage />} />
+        <Route path="study" element={<StudyPage />} />
+        <Route path="study/flashcards" element={<FlashcardsStudyPage />} />
+        <Route path="study/quiz" element={<QuizStudyPage />} />
         <Route path="add-pages" element={<AddPagesPage />} />
         <Route path="export" element={<ExportPage />} />
         <Route path="about" element={<AboutPage />} />

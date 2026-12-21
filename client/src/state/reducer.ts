@@ -43,7 +43,13 @@ export type SessionAction =
   | { type: 'openImported'; data: StudyData; origin: SessionOrigin; items: UploadItem[] }
   /** "Add pages": merged data + the newly read files (kept as originals). */
   | { type: 'pagesAdded'; data: StudyData; items: UploadItem[] }
-  | { type: 'reset' };
+  | { type: 'reset' }
+  /** Startup: a newer draft found in IndexedDB (localStorage was full). Files are untouched. */
+  | { type: 'restoreDraft'; data: StudyData; origin: SessionOrigin | null }
+  /** Startup / recovery: original files read back from IndexedDB. */
+  | { type: 'restoreOriginals'; files: UploadItem[]; keptOriginals: UploadItem[] }
+  /** "Recover your previous notes": a fresh session holding the backed-up notes. */
+  | { type: 'restoreSession'; data: StudyData; origin: SessionOrigin | null };
 
 export const initialSessionState: SessionState = {
   files: [],
@@ -105,5 +111,11 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
       return { ...state, studyData: { ...action.data, updatedAt: action.at } };
     case 'reset':
       return { ...initialSessionState };
+    case 'restoreDraft':
+      return { ...state, studyData: action.data, origin: action.origin };
+    case 'restoreOriginals':
+      return { ...state, files: action.files, keptOriginals: action.keptOriginals };
+    case 'restoreSession':
+      return { ...initialSessionState, studyData: action.data, origin: action.origin };
   }
 }

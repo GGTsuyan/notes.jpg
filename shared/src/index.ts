@@ -6,3 +6,5 @@ export * from './slug.js';
 export * from './merge.js';
 export * from './math.js';
 export * from './mathml.js';
+export * from './progress.js';
+export * from './study.js';

@@ -78,6 +78,25 @@ export function parseVersionedName(base: string): { stem: string; version: numbe
   return m && m[1] ? { stem: m[1], version: Number(m[2]) } : { stem: base, version: 1 };
 }
 
+const EXPORT_ENDING = /\.(jpe?g|html?|pdf|zip|json)$/i;
+/** "name (1)" (Chrome, Firefox, Safari, Android), "name copy" / "name copy 2" (macOS Finder). */
+const COPY_SUFFIX = /(\s*\(\d{1,3}\)|\s+copy(\s+\d{1,3})?)$/i;
+
+/**
+ * The opened file's name without its endings or the browser's "(1)" / "copy" suffix:
+ * `biology-notes-v2 (1).jpg` → `biology-notes-v2`, `biology-notes.html.jpg` (a rename that kept
+ * the hidden ending) → `biology-notes`. Other dots stay (`ch.3 notes.jpg` → `ch.3 notes`).
+ */
+export function openedBaseName(filename: string): string {
+  let base = filename.trim();
+  for (let i = 0; i < 3; i += 1) {
+    const next = base.replace(EXPORT_ENDING, '').replace(COPY_SUFFIX, '').trim();
+    if (next === base || next === '') break;
+    base = next;
+  }
+  return base;
+}
+
 /**
  * File name (without extension) for a new export. A session opened from `biology-notes.jpg`
  * exports as `biology-notes-v2` (then `-v3`… when a `-v2` is opened), so the original is never
@@ -86,8 +105,7 @@ export function parseVersionedName(base: string): { stem: string; version: numbe
 export function exportBaseName(title: string, origin: SessionOrigin | null): string {
   const slug = slugify(title);
   if (!origin) return slug;
-  const dot = origin.filename.lastIndexOf('.');
-  const opened = slugify(dot > 0 ? origin.filename.slice(0, dot) : origin.filename);
+  const opened = slugify(openedBaseName(origin.filename));
   const { stem, version } = parseVersionedName(opened);
   if (slug === origin.titleSlug || slug === opened || slug === stem) {
     return `${stem}-v${version + 1}`;

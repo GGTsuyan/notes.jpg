@@ -1,10 +1,17 @@
+import { Check, CircleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router';
-import { primaryButton, textLink } from '../components/ui';
+import {
+  ICON_STROKE,
+  ghostButton,
+  primaryButton,
+  smallSecondaryButton,
+  textLink,
+} from '../components/ui';
 import { ApiError, exportStudyFile, type ExportFormat } from '../lib/api';
 import { prepareUploads } from '../lib/shrink';
 import { detectPlatform, downloadBlob, originalImageNames, type Platform } from '../lib/download';
-import { RENAME_STEPS, renameHint } from '../lib/renameHelp';
+import { RENAME_STEPS, renameHint, renameIntro } from '../lib/renameHelp';
 import { exportBaseName } from '../lib/exportFiles';
 import { prepareExportData } from '../lib/issues';
 import { useSession } from '../state/context';
@@ -55,11 +62,18 @@ const FORMAT_COPY: Record<
   },
 };
 
+/** What happened to each format in this visit (shown on its row). */
+type FormatStatus =
+  | { state: 'busy' }
+  | { state: 'saved'; filename: string }
+  | { state: 'failed' }
+  | { state: 'cancelled' };
+
 const NEEDS_FIXES = 'Fill in the empty fields first';
 const MAX_LISTED_ISSUES = 5;
 
 export function ExportPage() {
-  const { state, limits } = useSession();
+  const { state, limits, originalsSave, restoring } = useSession();
   const data = state.studyData;
   // Uploaded files of this session + originals restored from an opened file / added pages.
   const allFiles = [...state.files, ...state.keptOriginals];
@@ -69,13 +83,18 @@ export function ExportPage() {
   /** Name of the notes.jpg just downloaded: shows how to rename it. */
   const [renameHelp, setRenameHelp] = useState<string | null>(null);
   const [error, setError] = useState('');
+  /** Whether "Try again" makes sense for the last error (not for invalid notes). */
+  const [retryable, setRetryable] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [statuses, setStatuses] = useState<Partial<Record<FormatId, FormatStatus>>>({});
+  const setStatus = (id: FormatId, status: FormatStatus) =>
+    setStatuses((prev) => ({ ...prev, [id]: status }));
   const abortRef = useRef<AbortController | null>(null);
   const [platform] = useState(() => detectPlatform());
   // Don't leave a request running (or a download starting) after leaving the page.
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  if (!data) return <Navigate to="/" replace />;
+  if (!data) return restoring ? null : <Navigate to="/" replace />;
 
   // Exports are made from the EDITED draft, validated with the strict schema (Phase 5–6 send
   // `ready.data`). Empty required fields block every study-data format.
@@ -87,17 +106,29 @@ export function ExportPage() {
   const slug = exportBaseName(data.title, state.origin);
   const imageNames = originalImageNames(data.title, images);
 
+  // Photos are kept in this browser (IndexedDB) and come back after a reload, unless the browser
+  // can't store them (`unavailable`) or the last write failed (`failed`, e.g. storage full).
   const imagesUnavailable =
     images.length > 0
       ? null
       : allFiles.length > 0
         ? 'No images in this session (only PDFs were uploaded)'
-        : 'Original images aren’t kept after the page is reloaded';
+        : originalsSave === 'saved'
+          ? 'No original photos are kept with these notes'
+          : originalsSave === 'unavailable'
+            ? 'Original images aren’t kept after a reload in this browser'
+            : 'Original images couldn’t be stored in this browser (storage may be full), so they weren’t kept after the reload';
 
   const missingOriginalsNote =
     originals.length > 0
-      ? undefined
-      : 'Your uploaded photos aren’t included — they aren’t kept after the page is reloaded.';
+      ? originalsSave === 'saved'
+        ? undefined
+        : 'Your photos are only kept until this page is reloaded in this browser — export now to keep them inside.'
+      : originalsSave === 'saved'
+        ? 'No original photos are kept with these notes, so none are included.'
+        : originalsSave === 'unavailable'
+          ? 'Your uploaded photos aren’t included — this browser can’t keep them after a reload.'
+          : 'Your uploaded photos aren’t included — they couldn’t be stored in this browser (storage may be full).';
 
   const flagship: FormatOption = {
     id: 'jpg',
@@ -176,22 +207,37 @@ export function ExportPage() {
       setError('');
       setRenameHelp(null);
       setMessage(FORMAT_COPY[format].busy);
+      setStatus(format, { state: 'busy' });
       try {
         // Light copies of the photos go into the package; "Original images" stays full size.
         const lightOriginals = await prepareUploads(sent, limits.maxFileBytes);
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          setMessage('Cancelled. Nothing was downloaded.');
+          setStatus(format, { state: 'cancelled' });
+          return;
+        }
         const blob = await exportStudyFile(format, ready.data, {
           signal: controller.signal,
           originals: lightOriginals,
         });
         downloadBlob(blob, filename);
         setMessage(FORMAT_COPY[format].done(filename, sent.length));
+        setStatus(format, { state: 'saved', filename });
         if (format === 'jpg') setRenameHelp(filename);
       } catch (err) {
+        if (err instanceof ApiError && err.code === 'ABORTED') {
+          setMessage('Cancelled. Nothing was downloaded.');
+          setStatus(format, { state: 'cancelled' });
+          return;
+        }
         setMessage('');
+        setStatus(format, { state: 'failed' });
         setError(
-          err instanceof ApiError ? err.message : 'The file couldn’t be made. Please try again.',
+          err instanceof ApiError
+            ? err.message
+            : `The ${current.name.toLowerCase()} file couldn’t be made. Please try again.`,
         );
+        setRetryable(!(err instanceof ApiError) || err.retryable);
       } finally {
         if (abortRef.current === controller) abortRef.current = null;
         setBusy(false);
@@ -209,7 +255,13 @@ export function ExportPage() {
     }
     setBusy(false);
     setMessage(images.length === 1 ? 'Download started.' : `Started ${images.length} downloads.`);
+    setStatus('originals', {
+      state: 'saved',
+      filename: imageNames.length === 1 ? imageNames[0]! : `${imageNames.length} files`,
+    });
   };
+
+  const cancel = () => abortRef.current?.abort();
 
   const renderOption = (option: FormatOption) => {
     const disabled = option.unavailable !== null;
@@ -267,6 +319,7 @@ export function ExportPage() {
               <span className="mt-0.5 block text-small text-ink-subtle">{option.unavailable}</span>
             ) : null}
           </span>
+          <RowStatus id={option.id} status={statuses[option.id]} />
         </span>
       </label>
     );
@@ -290,9 +343,27 @@ export function ExportPage() {
       </p>
       {renameHelp ? <RenameHelp filename={renameHelp} platform={platform} /> : null}
       {error ? (
-        <p role="alert" className="notice notice-error mt-3 text-ink">
-          {error}
-        </p>
+        <div role="alert" className="notice notice-error mt-3 items-start text-ink">
+          <CircleAlert
+            size={16}
+            strokeWidth={ICON_STROKE}
+            aria-hidden="true"
+            className="mt-0.5 shrink-0 text-danger"
+          />
+          <div className="min-w-0 flex-1">
+            <p>{error}</p>
+            <p className="mt-0.5 text-ink-muted">Your notes are unchanged.</p>
+          </div>
+          {retryable && current && !busy ? (
+            <button
+              type="button"
+              className={`${smallSecondaryButton} shrink-0`}
+              onClick={() => void generate()}
+            >
+              Try again
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
       {!ready.ok ? (
@@ -344,15 +415,22 @@ export function ExportPage() {
               <span className="text-ink-subtle">— choose an available format</span>
             )}
           </div>
-          <button
-            type="button"
-            className={primaryButton}
-            disabled={!current || busy}
-            onClick={() => void generate()}
-            aria-busy={busy}
-          >
-            {busy ? 'Generating…' : 'Generate'}
-          </button>
+          <div className="flex shrink-0 gap-2">
+            {Object.values(statuses).some((st) => st?.state === 'busy') ? (
+              <button type="button" className={ghostButton} onClick={cancel}>
+                Cancel
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className={primaryButton}
+              disabled={!current || busy}
+              onClick={() => void generate()}
+              aria-busy={busy}
+            >
+              {busy ? 'Generating…' : 'Generate'}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -392,10 +470,13 @@ function RenameHelp({ filename, platform }: { filename: string; platform: Platfo
         ))}
       </dl>
       {mine ? (
-        <p data-testid="rename-steps" data-platform={platform} className="mt-3 text-ink">
-          <span className="font-medium">{mine.label}: </span>
-          {mine.steps(base)}
-        </p>
+        <div data-testid="rename-steps" data-platform={platform} className="mt-3 text-ink">
+          <p>
+            <span className="font-medium">{mine.label}: </span>
+            {renameIntro(mine, base)}
+          </p>
+          <StepList steps={mine.steps(base)} className="mt-1.5 text-ink" />
+        </div>
       ) : null}
       <details className="mt-2 text-ink-muted" open={!mine}>
         <summary className="cursor-pointer text-ink-subtle">
@@ -405,7 +486,8 @@ function RenameHelp({ filename, platform }: { filename: string; platform: Platfo
           {rest.map((p) => (
             <li key={p}>
               <span className="font-medium text-ink">{RENAME_STEPS[p].label}: </span>
-              {RENAME_STEPS[p].steps(base)}
+              {renameIntro(RENAME_STEPS[p], base)}
+              <StepList steps={RENAME_STEPS[p].steps(base)} className="mt-1" />
             </li>
           ))}
         </ul>
@@ -415,5 +497,41 @@ function RenameHelp({ filename, platform }: { filename: string; platform: Platfo
         .html, .pdf or .zip on its own below.
       </p>
     </div>
+  );
+}
+
+function StepList({ steps, className = '' }: { steps: string[]; className?: string }) {
+  return (
+    <ol className={`list-decimal space-y-0.5 pl-5 ${className}`}>
+      {steps.map((step) => (
+        <li key={step}>{step}</li>
+      ))}
+    </ol>
+  );
+}
+
+/** Per-format status on its row: making, saved (with the file name), failed or cancelled. */
+function RowStatus({ id, status }: { id: FormatId; status: FormatStatus | undefined }) {
+  if (!status) return null;
+  return (
+    <span
+      data-testid={`format-status-${id}`}
+      className="mt-1.5 flex min-w-0 items-center gap-1.5 text-small"
+    >
+      {status.state === 'busy' ? (
+        <span className="text-ink-muted">Making…</span>
+      ) : status.state === 'saved' ? (
+        <>
+          <Check size={14} strokeWidth={ICON_STROKE} aria-hidden="true" className="shrink-0" />
+          <span className="min-w-0 text-ink">
+            Saved <span className="font-mono break-all">{status.filename}</span>
+          </span>
+        </>
+      ) : status.state === 'failed' ? (
+        <span className="text-danger">Not made — see the message above</span>
+      ) : (
+        <span className="text-ink-subtle">Cancelled</span>
+      )}
+    </span>
   );
 }

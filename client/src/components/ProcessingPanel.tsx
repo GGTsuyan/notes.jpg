@@ -1,4 +1,5 @@
-import { CircleAlert } from 'lucide-react';
+import { Check, CircleAlert } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import type { ProcessingError, ProcessingStatus } from '../state/reducer';
 import { useServerWaking } from '../lib/wake';
 import { ICON_STROKE, primaryButton, secondaryButton } from './ui';
@@ -12,7 +13,12 @@ interface ProcessingPanelProps {
   onDismiss: () => void;
 }
 
-/** Shows uploading / processing progress or an error with retry. */
+/**
+ * Shows the stages of a `/api/process` request, or an error with retry. Only stages the code
+ * really knows about are shown (no percentages): the server waking up (lib/wake.ts), the request
+ * (status `uploading`: light copies are made, sent and read; the server answers when it's done)
+ * and checking the answer (status `processing`).
+ */
 export function ProcessingPanel({
   status,
   error,
@@ -21,7 +27,6 @@ export function ProcessingPanel({
   onRetry,
   onDismiss,
 }: ProcessingPanelProps) {
-  const waking = useServerWaking();
   if (status === 'error') {
     return (
       <div
@@ -40,6 +45,9 @@ export function ProcessingPanel({
             <p className="mt-1 max-w-prose text-small text-ink-muted">
               {error?.message ?? 'Something went wrong. Please try again.'}
             </p>
+            <p className="mt-1 text-small text-ink-subtle">
+              Your pages are still here, in the same order.
+            </p>
           </div>
         </div>
         <div className="flex shrink-0 gap-2">
@@ -55,30 +63,142 @@ export function ProcessingPanel({
       </div>
     );
   }
+  // Mounted fresh for every run (the error branch above unmounts it), so the clock restarts.
+  return <Progress status={status} fileCount={fileCount} onCancel={onCancel} />;
+}
 
-  const label =
-    status === 'uploading'
-      ? `Uploading and reading ${fileCount} ${fileCount === 1 ? 'file' : 'files'}…`
+type StageState = 'done' | 'current' | 'next';
+
+function Progress({
+  status,
+  fileCount,
+  onCancel,
+}: {
+  status: 'uploading' | 'processing';
+  fileCount: number;
+  onCancel: () => void;
+}) {
+  const waking = useServerWaking();
+  const [sawWaking, setSawWaking] = useState(waking);
+  if (waking && !sawWaking) setSawWaking(true);
+  const elapsed = useElapsedSeconds();
+  const files = `${fileCount} ${fileCount === 1 ? 'file' : 'files'}`;
+
+  const stages: { key: string; label: string; state: StageState }[] = [];
+  if (sawWaking) {
+    stages.push({
+      key: 'wake',
+      label: 'Wake the server',
+      state: waking ? 'current' : 'done',
+    });
+  }
+  stages.push(
+    {
+      key: 'read',
+      label: `Upload and read ${files}`,
+      state: status === 'processing' ? 'done' : waking ? 'next' : 'current',
+    },
+    {
+      key: 'check',
+      label: 'Prepare study materials',
+      state: status === 'processing' ? 'current' : 'next',
+    },
+  );
+
+  const label = waking
+    ? 'Waking up the server…'
+    : status === 'uploading'
+      ? `Uploading and reading ${files}…`
       : 'Preparing your study materials…';
+  const detail = waking
+    ? 'It sleeps when idle and takes about a minute to start. Your pages are kept.'
+    : status === 'uploading'
+      ? 'This can take up to a minute. You can cancel at any time.'
+      : 'Almost done.';
 
   return (
-    <div role="status" aria-live="polite" className="panel p-5">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-ui font-medium text-ink">{label}</p>
-          <p className="mt-0.5 text-small text-ink-subtle">
-            {waking
-              ? 'Waking up the server — it sleeps when idle. Your pages are kept; this takes about a minute.'
-              : 'This can take up to a minute.'}
-          </p>
+    <div className="panel p-5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <div role="status" aria-live="polite">
+            <p className="text-ui font-medium text-ink">{label}</p>
+            <p className="mt-0.5 text-small text-ink-subtle">{detail}</p>
+          </div>
+          <ol aria-label="Processing stages" className="mt-3 space-y-1.5">
+            {stages.map((stage) => (
+              <li
+                key={stage.key}
+                className={`flex items-center gap-2 text-small ${
+                  stage.state === 'next' ? 'text-ink-subtle' : 'text-ink'
+                }`}
+              >
+                <StageMark state={stage.state} />
+                <span>{stage.label}</span>
+                <span className="sr-only">
+                  {stage.state === 'done'
+                    ? '(done)'
+                    : stage.state === 'current'
+                      ? '(in progress)'
+                      : '(next)'}
+                </span>
+              </li>
+            ))}
+          </ol>
         </div>
-        {status === 'uploading' ? (
+        <div className="flex shrink-0 items-center gap-3">
+          <span
+            aria-hidden="true"
+            data-testid="elapsed"
+            className="font-mono text-small text-ink-subtle tabular-nums"
+          >
+            {formatElapsed(elapsed)}
+          </span>
           <button type="button" className={secondaryButton} onClick={onCancel}>
             Cancel
           </button>
-        ) : null}
+        </div>
       </div>
       <div className="progress mt-4" aria-hidden="true" />
     </div>
   );
+}
+
+function StageMark({ state }: { state: StageState }) {
+  if (state === 'done') {
+    return (
+      <span
+        aria-hidden="true"
+        className="inline-flex size-4 items-center justify-center rounded-full bg-ink text-paper"
+      >
+        <Check size={11} strokeWidth={2.5} />
+      </span>
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-flex size-4 items-center justify-center rounded-full border ${
+        state === 'current' ? 'border-ink' : 'border-line-strong'
+      }`}
+    >
+      {state === 'current' ? <span className="size-1.5 rounded-full bg-ink" /> : null}
+    </span>
+  );
+}
+
+/** Seconds since the component mounted, updated once a second. */
+function useElapsedSeconds(): number {
+  const [startedAt] = useState(() => Date.now());
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - startedAt) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, [startedAt]);
+  return seconds;
+}
+
+function formatElapsed(totalSeconds: number): string {
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
 }

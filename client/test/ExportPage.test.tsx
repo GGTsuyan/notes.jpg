@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setShrinkRunnerForTests } from '../src/lib/shrink';
@@ -35,12 +35,15 @@ describe('ExportPage', () => {
       expect(screen.getByTestId('filename-preview')).toHaveTextContent(file);
     }
     expect(screen.queryByText('Not available yet')).not.toBeInTheDocument();
-    // notes.jpg and the package say they can't include originals after a reload.
-    expect(screen.getAllByText(/uploaded photos aren’t included/)).toHaveLength(2);
-    // After a reload no files are in memory, so originals can't be offered either.
+    // jsdom has no IndexedDB (originalsSave 'unavailable'): notes.jpg and the package say this
+    // browser can't keep the photos after a reload.
+    expect(
+      screen.getAllByText(/uploaded photos aren’t included — this browser can’t keep them/),
+    ).toHaveLength(2);
+    // No files are in memory, so originals can't be offered either.
     expect(screen.getByRole('radio', { name: /Original images/ })).toBeDisabled();
     expect(
-      screen.getByText(/^Original images aren’t kept after the page is reloaded/),
+      screen.getByText(/^Original images aren’t kept after a reload in this browser/),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Generate' })).toBeEnabled();
   });
@@ -391,5 +394,75 @@ describe('ExportPage with an edited draft', () => {
   it('shows no issue block for a complete draft', () => {
     renderApp('/export', { initialState: { studyData: sampleStudyData } });
     expect(screen.queryByText('Some fields are empty')).not.toBeInTheDocument();
+  });
+});
+
+describe('ExportPage status, retry and cancel', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('retries after a network error and marks the format "Saved <filename>"', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        throw new TypeError('Failed to fetch');
+      })
+      .mockImplementationOnce(
+        async () => new Response(new Uint8Array([0xff, 0xd8]), { status: 200 }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    renderApp('/export', { initialState: { studyData: sampleStudyData } });
+    await user.click(screen.getByRole('button', { name: 'Generate' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/Couldn’t reach the server/);
+    expect(alert).toHaveTextContent('Your notes are unchanged.');
+    expect(screen.getByTestId('format-status-jpg')).toHaveTextContent('Not made');
+
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Downloaded biology-notes-cells.jpg.')).toBeInTheDocument();
+    expect(screen.getByTestId('format-status-jpg')).toHaveTextContent(
+      'Saved biology-notes-cells.jpg',
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('can cancel a running export; nothing is downloaded', async () => {
+    const user = userEvent.setup();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: RequestInfo | URL, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () =>
+              reject(new DOMException('aborted', 'AbortError')),
+            );
+          }),
+      ),
+    );
+    renderApp('/export', { initialState: { studyData: sampleStudyData } });
+    await user.click(screen.getByRole('radio', { name: /Printable reviewer/ }));
+    await user.click(screen.getByRole('button', { name: 'Generate' }));
+    expect(screen.getByTestId('format-status-pdf')).toHaveTextContent('Making…');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByText('Cancelled. Nothing was downloaded.')).toBeInTheDocument();
+    expect(screen.getByTestId('format-status-pdf')).toHaveTextContent('Cancelled');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Generate' })).toBeEnabled();
+    expect(click).not.toHaveBeenCalled();
+  });
+
+  it('says photos only last until a reload when this browser can’t store them', () => {
+    renderApp('/export', {
+      initialState: { studyData: sampleStudyData, files: [makeItem('a.jpg')] },
+    });
+    // jsdom has no IndexedDB, so originalsSave is 'unavailable'.
+    expect(screen.getAllByText(/only kept until this page is reloaded/)).toHaveLength(2);
+    expect(screen.getByRole('radio', { name: /Original images/ })).toBeEnabled();
   });
 });

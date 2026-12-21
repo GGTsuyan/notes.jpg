@@ -1,7 +1,8 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setShrinkRunnerForTests } from '../src/lib/shrink';
+import { beginWake } from '../src/lib/wake';
 import { sampleStudyData } from './fixtures/studyData';
 import { jsonResponse, makeItem, renderApp } from './helpers';
 
@@ -33,6 +34,8 @@ describe('Processing flow on /preview', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Your notes couldn’t be processed');
     expect(alert).toHaveTextContent('Note processing isn’t available on this server yet.');
+    expect(alert).toHaveTextContent('Your pages are still here, in the same order.');
+    expect(screen.getByRole('img', { name: 'Preview of a.jpg' })).toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent('/preview');
 
     await user.click(screen.getByRole('button', { name: 'Try again' }));
@@ -94,6 +97,69 @@ describe('Processing flow on /preview', () => {
         'Biology Notes: Cells',
       ),
     );
+  });
+});
+
+describe('Processing stages', () => {
+  it('shows real stages (no percentages), the elapsed time and Cancel', async () => {
+    const user = userEvent.setup();
+    const pending = deferred<Response>();
+    const fetchImpl = vi.fn(() => pending.promise);
+    renderApp('/preview', { initialState: { files: [makeItem('a.jpg')] }, fetchImpl });
+    await user.click(screen.getByRole('button', { name: 'Process notes' }));
+
+    const stages = screen.getByRole('list', { name: 'Processing stages' });
+    const items = within(stages).getAllByRole('listitem');
+    expect(items.map((li) => li.textContent)).toEqual([
+      'Upload and read 1 file(in progress)',
+      'Prepare study materials(next)',
+    ]);
+    expect(screen.getByTestId('elapsed')).toHaveTextContent(/^0:0\d$/);
+    expect(screen.queryByText(/%/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+
+    // The server is asleep: a "Wake the server" stage appears and stays as done.
+    let endWake = () => {};
+    act(() => {
+      endWake = beginWake();
+    });
+    expect(screen.getByText('Waking up the server…')).toBeInTheDocument();
+    expect(within(stages).getAllByRole('listitem')[0]).toHaveTextContent(
+      'Wake the server(in progress)',
+    );
+    act(() => endWake());
+    expect(within(stages).getAllByRole('listitem')[0]).toHaveTextContent('Wake the server(done)');
+    expect(screen.getByText('Uploading and reading 1 file…')).toBeInTheDocument();
+
+    pending.resolve(jsonResponse(200, { data: sampleStudyData }));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/review'));
+  });
+
+  it('cancelling while the answer is read goes back to the pages without an error', async () => {
+    const user = userEvent.setup();
+    const fetchImpl = vi.fn(
+      async (_url: RequestInfo | URL, init?: RequestInit) =>
+        ({
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'Content-Type': 'application/json' }),
+          json: () =>
+            new Promise((_resolve, reject) => {
+              init?.signal?.addEventListener('abort', () =>
+                reject(new DOMException('aborted', 'AbortError')),
+              );
+            }),
+        }) as unknown as Response,
+    );
+    renderApp('/preview', { initialState: { files: [makeItem('a.jpg')] }, fetchImpl });
+    await user.click(screen.getByRole('button', { name: 'Process notes' }));
+    expect(await screen.findByText('Preparing your study materials…')).toBeInTheDocument();
+    const stages = screen.getByRole('list', { name: 'Processing stages' });
+    expect(within(stages).getAllByRole('listitem')[0]).toHaveTextContent('(done)');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByRole('button', { name: 'Process notes' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Preview of a.jpg' })).toBeInTheDocument();
   });
 });
 

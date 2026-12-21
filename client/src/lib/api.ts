@@ -227,6 +227,8 @@ export async function processNotes(
   try {
     json = await res.json();
   } catch {
+    // Cancelled while the answer was still arriving: that's a cancel, not a bad answer.
+    if (signal?.aborted) throw new ApiError('ABORTED', 'Processing was cancelled.', 0, true);
     throw invalidResponse(res.status);
   }
   const data = (json as { data?: unknown } | null)?.data;

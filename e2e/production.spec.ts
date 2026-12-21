@@ -18,7 +18,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { readZip } from '../server/test/zip-reader';
-import { PDF_FIXTURE, PNG_FIXTURE, SCREENSHOTS_DIR, SERVER_DIR } from './paths';
+import { HTML_FIXTURES_DIR, PDF_FIXTURE, PNG_FIXTURE, SCREENSHOTS_DIR, SERVER_DIR } from './paths';
 
 const DRAFT_KEY = 'notesjpg:draft:v1';
 
@@ -259,7 +259,9 @@ test('core workflow on the production build: upload → process → edit → not
   // 6. Reopen it from the home page (a draft exists → inline confirm), no AI involved.
   await page.goto('/');
   await page.getByLabel('Open a notes.jpg file').setInputFiles(jpg);
-  await page.getByRole('button', { name: 'Replace and open' }).click();
+  // The file is read first (no AI) and previewed; nothing is replaced until "Replace".
+  await expect(page.getByTestId('replace-draft')).toContainText('2 original pages');
+  await page.getByRole('button', { name: 'Replace current notes' }).click();
   await expect(page).toHaveURL(/\/review$/);
   await expect(page.getByTestId('review-notice')).toContainText('Nothing was sent out to be read.');
   await expect(page.getByTestId('review-notice')).toContainText('2 original pages were restored');
@@ -463,7 +465,15 @@ test('responsive: every screen at 375 / 768 / 1280 without horizontal overflow',
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.goto('/');
-    await page.evaluate(() => localStorage.clear());
+    // Start empty: drafts live in localStorage, uploads/originals (and fallback drafts) in
+    // IndexedDB. The app closes its connection on `versionchange`, so the delete isn't blocked.
+    await page.evaluate(async () => {
+      localStorage.clear();
+      await new Promise<void>((resolve) => {
+        const req = indexedDB.deleteDatabase('notesjpg');
+        req.onsuccess = req.onerror = req.onblocked = () => resolve();
+      });
+    });
     await page.goto('/');
     await capture(width, 'home');
 
@@ -500,9 +510,10 @@ test('responsive: every screen at 375 / 768 / 1280 without horizontal overflow',
     await page.unroute('**/api/process');
 
     await page.goto('/');
+    // A real notes.jpg (renamed .html): the file is read first, then previewed over the draft.
     await page
       .getByLabel('Open a notes.jpg file')
-      .setInputFiles({ name: 'other.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([1]) });
+      .setInputFiles(path.join(HTML_FIXTURES_DIR, 'study-jpg.html'));
     await expect(page.getByTestId('replace-draft')).toBeVisible();
     await capture(width, 'home-replace-confirm');
 

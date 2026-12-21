@@ -1,5 +1,6 @@
 import type { ImportSource, MergeReport } from '@notes-jpg/shared';
 import { createContext, useContext } from 'react';
+import type { ImportedFile } from '../lib/api';
 import type { UploadLimits, AcceptedFile } from '../lib/validation';
 import type { SessionState } from './reducer';
 import type { StudyEdit } from './studyEdits';
@@ -11,6 +12,32 @@ export interface OpenOutcome {
   originals: number;
   originalsOmitted: number;
   notice?: string;
+}
+
+/** What `readExport` read from an export, before it replaces anything. */
+export type ImportResult = ImportedFile;
+
+/**
+ * `saved`: the latest draft is stored (localStorage, or IndexedDB when localStorage was full).
+ * `pending`: an edit is waiting for the debounced write. `failed`: it couldn't be stored anywhere,
+ * it lasts until the tab closes.
+ */
+export type DraftSaveStatus = 'saved' | 'pending' | 'failed';
+
+/**
+ * `saved`: the original files are stored in IndexedDB (or there are none). `unavailable`: this
+ * browser can't store them (no IndexedDB, private mode, blocked): they last until a reload.
+ * `failed`: the last write failed (e.g. storage full).
+ */
+export type OriginalsSaveStatus = 'saved' | 'unavailable' | 'failed';
+
+/** The previous notes kept in the recovery slot. */
+export interface RecoveryInfo {
+  title: string;
+  /** `updatedAt` of the kept notes (ISO). */
+  updatedAt: string;
+  /** Whether their original files were kept too. */
+  hasOriginals: boolean;
 }
 
 export interface SessionApi {
@@ -38,9 +65,28 @@ export interface SessionApi {
   addPages: (files: readonly File[]) => Promise<MergeReport | null>;
   /** Opens a notes.jpg / .html / .zip / .json export (no AI). Rejects with ApiError. */
   openExport: (file: File) => Promise<OpenOutcome>;
+  /** Reads an export via `/api/import` WITHOUT changing the session. Rejects with ApiError. */
+  readExport: (file: File) => Promise<ImportResult>;
+  /** Replaces the session with a read export (the current draft goes to the recovery slot). */
+  applyImport: (result: ImportResult, filename: string) => OpenOutcome;
+  /** Where the draft is stored right now. */
+  draftSave: DraftSaveStatus;
+  /** Whether the original files survive a reload. */
+  originalsSave: OriginalsSaveStatus;
+  /**
+   * True only while the saved session (IndexedDB draft / original files) is still being read at
+   * startup. Pages that need notes or files wait instead of redirecting home.
+   */
+  restoring: boolean;
+  /** The previous notes that can be brought back, or null. */
+  recovery: RecoveryInfo | null;
+  /** Swaps the previous notes back in; the current draft takes their place in the slot. */
+  recoverPrevious: () => void;
+  /** Deletes the previous notes for good (ask the user first). */
+  discardPrevious: () => void;
   cancelProcessing: () => void;
   dismissError: () => void;
-  /** Clears files, status and the saved draft. */
+  /** Clears files, status and the saved draft (the draft is kept in the recovery slot). */
   reset: () => void;
 }
 

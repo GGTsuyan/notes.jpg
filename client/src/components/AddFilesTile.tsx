@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react';
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import { FILE_INPUT_ACCEPT } from '../lib/validation';
 import { ICON_STROKE } from './ui';
 import { useFileDrop } from './useFileDrop';
@@ -9,12 +9,16 @@ export function AddFilesTile({
   onFiles,
   disabled,
   remaining,
+  maxFiles,
 }: {
   onFiles: (files: File[]) => void;
   disabled: boolean;
   remaining: number;
+  /** When given, the tile says how many more files fit. */
+  maxFiles?: number;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const countId = useId();
   const { isOver, handlers } = useFileDrop(onFiles, disabled);
   const full = remaining <= 0;
 
@@ -24,6 +28,8 @@ export function AddFilesTile({
         type="button"
         disabled={disabled || full}
         onClick={() => inputRef.current?.click()}
+        aria-label={full ? 'File limit reached' : 'Add files'}
+        aria-describedby={maxFiles !== undefined ? countId : undefined}
         className={`flex h-28 w-full flex-col items-center justify-center gap-2 rounded-md border border-dashed bg-surface text-small transition-colors duration-150 disabled:cursor-not-allowed sm:aspect-[3/4] sm:h-auto ${
           isOver
             ? 'border-ink bg-sunken text-ink'
@@ -32,6 +38,11 @@ export function AddFilesTile({
       >
         <Plus size={20} strokeWidth={ICON_STROKE} aria-hidden="true" />
         <span>{full ? 'File limit reached' : 'Add files'}</span>
+        {maxFiles !== undefined ? (
+          <span id={countId} className="font-mono text-micro text-ink-subtle">
+            {full ? `${maxFiles} of ${maxFiles}` : `${remaining} more`}
+          </span>
+        ) : null}
       </button>
       <input
         ref={inputRef}
