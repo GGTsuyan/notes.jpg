@@ -63,9 +63,12 @@ async function decode(image: Uint8Array): Promise<RgbImage> {
 v8.setFlagsFromString('--expose-gc');
 const collect = vm.runInNewContext('gc') as () => void;
 /** Results are up to 20 MB each and live outside the JS heap, so they would pile up. */
+const COLLECT_EVERY = 8;
+let released = 0;
 const release = (...tensors: ort.Tensor[]) => {
   for (const tensor of tensors) tensor.dispose();
-  collect();
+  // Not after each line: that took a quarter of the reading time.
+  if (++released % COLLECT_EVERY === 0) collect();
 };
 
 async function detect(image: RgbImage): Promise<TextBox[]> {

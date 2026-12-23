@@ -40,7 +40,7 @@ describe('steps around the models', () => {
   it('cuts a line at the image border without reading outside it', () => {
     const image = { data: new Uint8Array(30 * 30 * 3).fill(255), width: 30, height: 30 };
     const cut = cutLine(image, { cx: 0, cy: 29, w: 60, h: 20, angle: 0.3 });
-    expect(cut.width).toBe(320);
+    expect(cut.width).toBe(160);
     expect(cut.data.every((n) => n >= -1 && n <= 1.0001)).toBe(true);
   });
 

@@ -153,7 +153,8 @@ export function findBoxes(
 }
 
 export const LINE_HEIGHT = 48;
-const MIN_LINE_WIDTH = 320;
+/** Shorter lines are padded to this. More only costs time, less costs accuracy. */
+const MIN_LINE_WIDTH = 160;
 const MAX_LINE_WIDTH = 2400;
 
 /** One line cut out, straightened and scaled for the reader: BGR planes from -1 to 1. */
