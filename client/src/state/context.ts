@@ -1,6 +1,6 @@
 import type { ImportSource, MergeReport } from '@notes-jpg/shared';
 import { createContext, useContext } from 'react';
-import type { ImportedFile } from '../lib/api';
+import type { ImportedFile, TypedPage } from '../lib/api';
 import type { UploadLimits, AcceptedFile } from '../lib/validation';
 import type { SessionState } from './reducer';
 import type { StudyEdit } from './studyEdits';
@@ -83,14 +83,17 @@ export interface SessionApi {
   canUndo: boolean;
   undoRemoval: () => void;
   dismissUndo: () => void;
-  /** Sends the files to `/api/process`. Resolves true when StudyData was received. */
-  process: () => Promise<boolean>;
+  /**
+   * Sends the files to `/api/process`, or with `typed` the text the student typed for them (one
+   * entry per file) to `/api/text`. Resolves true when StudyData was received.
+   */
+  process: (typed?: readonly TypedPage[]) => Promise<boolean>;
   /**
    * "Add pages": sends ONLY these new files to `/api/process` (one AI request) and merges the
    * result into the current study data. Resolves with what was added/skipped/trimmed, or null
-   * on error/cancel (the error is in `state.error`).
+   * on error/cancel (the error is in `state.error`). `typed` as in `process`.
    */
-  addPages: (files: readonly File[]) => Promise<MergeReport | null>;
+  addPages: (files: readonly File[], typed?: readonly TypedPage[]) => Promise<MergeReport | null>;
   /** Opens a notes.jpg / .html / .zip / .json export (no AI). Rejects with ApiError. */
   openExport: (file: File) => Promise<OpenOutcome>;
   /** Reads an export via `/api/import` WITHOUT changing the session. Rejects with ApiError. */

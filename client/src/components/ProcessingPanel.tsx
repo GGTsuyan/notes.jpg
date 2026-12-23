@@ -2,7 +2,8 @@ import { Check, CircleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ProcessingError, ProcessingStatus } from '../state/reducer';
 import { useServerWaking } from '../lib/wake';
-import { ICON_STROKE, primaryButton, secondaryButton } from './ui';
+import { canTypeInstead } from '../lib/api';
+import { ghostButton, ICON_STROKE, primaryButton, secondaryButton } from './ui';
 
 interface ProcessingPanelProps {
   status: Exclude<ProcessingStatus, 'idle'>;
@@ -11,6 +12,8 @@ interface ProcessingPanelProps {
   onCancel: () => void;
   onRetry: () => void;
   onDismiss: () => void;
+  /** Opens the typing screen; offered when no reader could read the pages. */
+  onType: () => void;
 }
 
 /**
@@ -26,8 +29,10 @@ export function ProcessingPanel({
   onCancel,
   onRetry,
   onDismiss,
+  onType,
 }: ProcessingPanelProps) {
   if (status === 'error') {
+    const canType = canTypeInstead(error?.code);
     return (
       <div
         role="alert"
@@ -50,12 +55,31 @@ export function ProcessingPanel({
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 gap-2">
-          <button type="button" className={secondaryButton} onClick={onDismiss}>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <button
+            type="button"
+            className={
+              canType ? `${ghostButton} order-last w-full sm:order-none sm:w-auto` : secondaryButton
+            }
+            onClick={onDismiss}
+          >
             Back to pages
           </button>
+          {canType ? (
+            <button
+              type="button"
+              className={`${secondaryButton} flex-1 sm:flex-none`}
+              onClick={onType}
+            >
+              Type the text
+            </button>
+          ) : null}
           {error?.retryable !== false ? (
-            <button type="button" className={primaryButton} onClick={onRetry}>
+            <button
+              type="button"
+              className={`${primaryButton} ${canType ? 'flex-1 sm:flex-none' : ''}`}
+              onClick={onRetry}
+            >
               Try again
             </button>
           ) : null}

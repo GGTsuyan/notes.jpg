@@ -211,7 +211,7 @@ describe('config and provider chain', () => {
       config,
       named('local'),
       { warn: () => {} },
-      named('cloudflare'),
+      { cloudflare: named('cloudflare'), microsoft: null },
     );
     expect(p!.name).toBe('gemini>gemini>gemini>cloudflare>local');
   });
@@ -228,7 +228,7 @@ describe('config and provider chain', () => {
         config,
         named('local'),
         { warn: () => {} },
-        named('cloudflare'),
+        { cloudflare: named('cloudflare'), microsoft: null },
       );
       await expect(p!.extract(input)).resolves.toBe('cloudflare');
       expect(seen).toEqual(['gemini']);
@@ -244,18 +244,41 @@ describe('config and provider chain', () => {
       CLOUDFLARE_API_TOKEN: TOKEN,
     });
     expect(
-      createDefaultProvider(config, named('local'), { warn: () => {} }, named('cloudflare'))!.name,
+      createDefaultProvider(
+        config,
+        named('local'),
+        { warn: () => {} },
+        { cloudflare: named('cloudflare'), microsoft: null },
+      )!.name,
     ).toBe('cloudflare>local');
     expect(
-      createDefaultProvider(loadConfig(base), named('local'), { warn: () => {} }, null),
+      createDefaultProvider(
+        loadConfig(base),
+        named('local'),
+        { warn: () => {} },
+        { cloudflare: null, microsoft: null },
+      ),
     ).toBeNull();
   });
 
   it('after the daily Gemini quota: Cloudflare, then local', async () => {
-    const p = createAfterQuotaProvider(named('cloudflare'), named('local'), { warn: () => {} });
+    const p = createAfterQuotaProvider(
+      loadConfig(base),
+      { cloudflare: named('cloudflare'), microsoft: null },
+      named('local'),
+      { warn: () => {} },
+    );
     expect(p!.name).toBe('cloudflare>local');
     await expect(p!.extract(input)).resolves.toBe('cloudflare');
-    expect(createAfterQuotaProvider(null, named('local'))!.name).toBe('local');
-    expect(createAfterQuotaProvider(null, null)).toBeNull();
+    expect(
+      createAfterQuotaProvider(
+        loadConfig(base),
+        { cloudflare: null, microsoft: null },
+        named('local'),
+      )!.name,
+    ).toBe('local');
+    expect(
+      createAfterQuotaProvider(loadConfig(base), { cloudflare: null, microsoft: null }, null),
+    ).toBeNull();
   });
 });

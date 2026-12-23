@@ -185,14 +185,14 @@ describe('POST /api/process', () => {
     ['blocked', /declined their content/],
     ['recitation', /closely match published text, like a textbook/],
     ['upstream', /couldn’t be read this time/],
-  ] as const)('maps provider %s to 502 AI_ERROR', async (kind, message) => {
+  ] as const)('maps provider %s to a 502', async (kind, message) => {
     const provider = new FakeProvider(() => {
       throw new AiProviderError(kind, 'raw upstream detail 12345');
     });
     const { app } = appWith(provider);
     const res = await request(app).post('/api/process').attach('files', png, 'a.png');
     expect(res.status).toBe(502);
-    expect(res.body.error.code).toBe('AI_ERROR');
+    expect(res.body.error.code).toBe(kind === 'blocked' ? 'CONTENT_DECLINED' : 'AI_ERROR');
     expect(res.body.error.message).toMatch(message);
     expect(res.body.error.message).not.toMatch(/\bAI\b|Gemini/);
     if (kind === 'recitation') {

@@ -16,6 +16,10 @@ export interface LocalPage {
 export const LOCAL_NOTICE =
   'Made by the server’s simpler reader because the usual one couldn’t read these pages. Check the text and the study items before exporting.';
 
+/** For a backup service that only returns text: the study items come from the rules below. */
+export const BACKUP_NOTICE =
+  'Made by a simpler backup reader because the usual one couldn’t read these pages. Check the text and the study items before exporting.';
+
 interface Section {
   title: string;
   lines: string[];
@@ -91,9 +95,15 @@ export interface LocalInput {
   pages: LocalPage[];
   /** Used as the title when no heading is found. */
   fallbackTitle: string;
+  /** Shown with the result; null = none (the student typed the text). */
+  notice?: string | null;
 }
 
-export function buildLocalExtraction({ pages, fallbackTitle }: LocalInput): unknown {
+export function buildLocalExtraction({
+  pages,
+  fallbackTitle,
+  notice = LOCAL_NOTICE,
+}: LocalInput): unknown {
   const allLines = pages.flatMap((p) => p.text.split('\n'));
   const firstHeading = allLines.map((l) => l.trim()).find((l) => isHeading(l));
   const title = short((firstHeading ?? fallbackTitle).replace(/:$/, ''), 120) || 'Notes';
@@ -171,9 +181,8 @@ export function buildLocalExtraction({ pages, fallbackTitle }: LocalInput): unkn
     });
   });
 
-  const warnings: { code: string; message: string; pageNumber: number | null }[] = [
-    { code: 'other', message: LOCAL_NOTICE, pageNumber: null },
-  ];
+  const warnings: { code: string; message: string; pageNumber: number | null }[] =
+    notice === null ? [] : [{ code: 'other', message: notice, pageNumber: null }];
   for (const p of pages) {
     if (p.problem === 'blank_page') {
       warnings.push({

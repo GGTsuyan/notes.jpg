@@ -112,6 +112,7 @@ describe('rate limits: separate budgets per route group, consistent 429s', () =>
       'import-minute',
       'process-day',
       'process-minute',
+      'text-minute',
     ]);
   });
 });

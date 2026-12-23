@@ -1,3 +1,5 @@
+import type { TypedPage } from './api';
+
 export type UploadKind = 'image' | 'pdf';
 
 /** A file selected in this browser session. `url` is an object URL owned by the session store. */
@@ -14,6 +16,18 @@ export interface UploadItem {
    * held, including any that were too large to restore. See `matchOriginals`.
    */
   imported?: ImportedPosition;
+}
+
+/** What /api/text needs for each file: its name, its pages and the text typed for it. */
+export function typedPages(
+  items: readonly UploadItem[],
+  texts: Readonly<Record<string, string>>,
+): TypedPage[] {
+  return items.map((item) => ({
+    name: item.file.name,
+    pageCount: item.kind === 'pdf' ? (item.pageCount ?? 1) : 1,
+    text: texts[item.id] ?? '',
+  }));
 }
 
 export interface ImportedPosition {

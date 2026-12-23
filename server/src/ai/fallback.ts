@@ -27,6 +27,8 @@ export interface ChainLink {
  * - `recitation` (the output matched published text) skips the remaining providers of the same
  *   `family`, which apply the same check, and goes on to the next different reader (D96). If nobody
  *   answers after that, this is the failure reported, not the last reader's own.
+ * - Once `remoteBudgetMs` has passed, no further `remote` provider is started (D98): one that is
+ *   already running keeps its own timeout, so the whole wait stays bounded.
  * - Every other failure moves on to the next provider.
  */
 export class FallbackProvider implements AiProvider {
@@ -35,17 +37,21 @@ export class FallbackProvider implements AiProvider {
   constructor(
     private readonly providers: readonly ChainLink[],
     private readonly logger: FallbackLogger = console,
+    private readonly remoteBudgetMs = Infinity,
+    private readonly clock: () => number = () => performance.now(),
   ) {
     if (providers.length === 0) throw new Error('FallbackProvider needs at least one provider');
     this.name = providers.map((p) => p.provider.name).join('>');
   }
 
   async extract(input: ExtractionInput, options: ExtractOptions = {}): Promise<unknown> {
+    const started = this.clock();
     let skipRemote = false;
     let last: AiProviderError | undefined;
     let recitation: AiProviderError | undefined;
     const recitedFamilies = new Set<string>();
     for (const [i, { provider, remote, family }] of this.providers.entries()) {
+      if (remote && i > 0 && this.clock() - started >= this.remoteBudgetMs) skipRemote = true;
       if (skipRemote && remote) continue;
       if (family !== undefined && recitedFamilies.has(family)) continue;
       try {

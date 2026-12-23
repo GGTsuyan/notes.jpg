@@ -13,6 +13,8 @@ export const API_ERROR_CODES = [
   'QUOTA_EXCEEDED',
   'AI_NOT_CONFIGURED',
   'AI_ERROR',
+  /** A reader's safety check refused the pages (502). */
+  'CONTENT_DECLINED',
   'INTERNAL_ERROR',
   /** Import: the file isn't a notes.jpg export (e.g. a normal photo). */
   'NOT_AN_EXPORT',

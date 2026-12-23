@@ -20,7 +20,7 @@ export interface ProcessRouteDeps {
   config: Config;
   /** `null` when no API key is configured → 503 AI_NOT_CONFIGURED. */
   provider: AiProvider | null;
-  /** Used once the daily Gemini quota is spent: the Cloudflare backup and/or the local reader (omitted = reject with 429). */
+  /** Used once the daily Gemini quota is spent: the outside backups and/or the local reader (omitted = reject with 429). */
   localProvider?: AiProvider | null;
   quota: DailyQuota;
   logger: Logger;
@@ -57,9 +57,10 @@ function aiFailureToHttp(err: AiProviderError): HttpError {
         'The reader is busy right now. Please try again in a minute.',
       );
     case 'blocked':
+      // Its own code: the app doesn't offer to type the text of declined pages (D99).
       return new HttpError(
         502,
-        'AI_ERROR',
+        'CONTENT_DECLINED',
         'These pages couldn’t be read because the reader declined their content. Try different pages.',
       );
     case 'recitation':
@@ -178,7 +179,7 @@ export function processRouter(deps: ProcessRouteDeps): Router {
       res.on('close', onClose);
 
       try {
-        // Quota left → Gemini (its backups, Cloudflare, then the local reader). None left → Cloudflare, then local.
+        // Quota left → Gemini (its backups, Cloudflare, Microsoft, then the local reader). None left → the same without Gemini.
         let active: AiProvider = provider!;
         if (!quota.tryConsume()) {
           if (!deps.localProvider) throw quotaError();

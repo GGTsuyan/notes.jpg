@@ -12,10 +12,12 @@ import {
   ApiError,
   FALLBACK_CONFIG,
   fetchClientConfig,
+  foundNothing,
   importStudyFile,
   processNotes,
+  processTypedNotes,
 } from '../lib/api';
-import type { ImportedFile } from '../lib/api';
+import type { ImportedFile, TypedPage } from '../lib/api';
 import { createId, detectKind, importedNameIndex, type UploadItem } from '../lib/files';
 import { browserIdbStore, type KeyValueStore } from '../lib/idb';
 import { prepareUploads, warmUploadCopies } from '../lib/shrink';
@@ -629,71 +631,85 @@ export function SessionProvider({
 
   const dismissUndo = useCallback(() => setUndoSnapshot(null), [setUndoSnapshot]);
 
-  const process = useCallback(async () => {
-    closeFileUndo();
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    try {
-      // Light copies go to the server; the full-size files stay in the session.
+  /** Reads the files, or uses the text typed for them (`typed`, one entry per file). */
+  const readPages = useCallback(
+    async (
+      files: readonly File[],
+      typed: readonly TypedPage[] | undefined,
+      signal: AbortSignal,
+    ) => {
       dispatch({ type: 'setStatus', status: 'uploading' });
-      const uploads = await prepareUploads(
-        filesRef.current.map((f) => f.file),
-        limitsRef.current.maxFileBytes,
-      );
-      if (controller.signal.aborted)
-        throw new ApiError('ABORTED', 'Processing was cancelled.', 0, true);
+      if (typed) return processTypedNotes(typed, { signal, fetchImpl });
+      // Light copies go to the server; the full-size files stay in the session.
+      const uploads = await prepareUploads(files, limitsRef.current.maxFileBytes);
+      if (signal.aborted) throw new ApiError('ABORTED', 'Processing was cancelled.', 0, true);
       const data = await processNotes(uploads, {
-        signal: controller.signal,
+        signal,
         fetchImpl,
         onPhase: (phase) => dispatch({ type: 'setStatus', status: phase }),
       });
-      setUndoSnapshot(null);
-      // New notes replace the draft: keep the previous ones recoverable (with their files).
-      backupCurrent({ files: filesRef.current, kept: keptRef.current });
-      for (const f of keptRef.current) URL.revokeObjectURL(f.url);
-      bumpEpoch();
-      dispatch({ type: 'setStudyData', data });
-      dispatch({ type: 'setStatus', status: 'idle' });
-      return true;
-    } catch (err) {
-      if (err instanceof ApiError && err.code === 'ABORTED') {
-        dispatch({ type: 'setStatus', status: 'idle' });
-        return false;
+      if (foundNothing(data)) {
+        throw new ApiError(
+          'NO_TEXT',
+          'No text was found on these pages. Try clearer photos, or type the text yourself.',
+          200,
+          true,
+        );
       }
-      const error: ProcessingError =
-        err instanceof ApiError
-          ? { code: err.code, message: err.message, retryable: err.retryable }
-          : {
-              code: 'UNKNOWN',
-              message: 'Something went wrong. Please try again.',
-              retryable: true,
-            };
-      dispatch({ type: 'setStatus', status: 'error', error });
-      return false;
-    } finally {
-      if (abortRef.current === controller) abortRef.current = null;
+      return data;
+    },
+    [fetchImpl],
+  );
+
+  /** Shows why a run stopped (a cancel just goes back to the pages). */
+  const failRun = useCallback((err: unknown) => {
+    if (err instanceof ApiError && err.code === 'ABORTED') {
+      dispatch({ type: 'setStatus', status: 'idle' });
+      return;
     }
-  }, [fetchImpl, setUndoSnapshot, backupCurrent, bumpEpoch, closeFileUndo]);
+    const error: ProcessingError =
+      err instanceof ApiError
+        ? { code: err.code, message: err.message, retryable: err.retryable }
+        : { code: 'UNKNOWN', message: 'Something went wrong. Please try again.', retryable: true };
+    dispatch({ type: 'setStatus', status: 'error', error });
+  }, []);
+
+  const process = useCallback(
+    async (typed?: readonly TypedPage[]) => {
+      closeFileUndo();
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      try {
+        const files = filesRef.current.map((f) => f.file);
+        const data = await readPages(files, typed, controller.signal);
+        setUndoSnapshot(null);
+        // New notes replace the draft: keep the previous ones recoverable (with their files).
+        backupCurrent({ files: filesRef.current, kept: keptRef.current });
+        for (const f of keptRef.current) URL.revokeObjectURL(f.url);
+        bumpEpoch();
+        dispatch({ type: 'setStudyData', data });
+        dispatch({ type: 'setStatus', status: 'idle' });
+        return true;
+      } catch (err) {
+        failRun(err);
+        return false;
+      } finally {
+        if (abortRef.current === controller) abortRef.current = null;
+      }
+    },
+    [readPages, failRun, setUndoSnapshot, backupCurrent, bumpEpoch, closeFileUndo],
+  );
 
   /** Reads ONLY `files` with AI (one request) and merges the result into the current data. */
   const addPages = useCallback(
-    async (files: readonly File[]): Promise<MergeReport | null> => {
+    async (files: readonly File[], typed?: readonly TypedPage[]): Promise<MergeReport | null> => {
       if (!studyDataRef.current || files.length === 0) return null;
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
       try {
-        dispatch({ type: 'setStatus', status: 'uploading' });
-        const uploads = await prepareUploads(files, limitsRef.current.maxFileBytes);
-        if (controller.signal.aborted) {
-          throw new ApiError('ABORTED', 'Processing was cancelled.', 0, true);
-        }
-        const incoming = await processNotes(uploads, {
-          signal: controller.signal,
-          fetchImpl,
-          onPhase: (phase) => dispatch({ type: 'setStatus', status: phase }),
-        });
+        const incoming = await readPages(files, typed, controller.signal);
         const current = studyDataRef.current;
         if (!current) return null;
         const { data, report } = mergeStudyData(current, incoming, new Date().toISOString());
@@ -702,25 +718,13 @@ export function SessionProvider({
         dispatch({ type: 'pagesAdded', data, items: toItems(files) });
         return report;
       } catch (err) {
-        if (err instanceof ApiError && err.code === 'ABORTED') {
-          dispatch({ type: 'setStatus', status: 'idle' });
-          return null;
-        }
-        const error: ProcessingError =
-          err instanceof ApiError
-            ? { code: err.code, message: err.message, retryable: err.retryable }
-            : {
-                code: 'UNKNOWN',
-                message: 'Something went wrong. Please try again.',
-                retryable: true,
-              };
-        dispatch({ type: 'setStatus', status: 'error', error });
+        failRun(err);
         return null;
       } finally {
         if (abortRef.current === controller) abortRef.current = null;
       }
     },
-    [fetchImpl, setUndoSnapshot, bumpEpoch],
+    [readPages, failRun, setUndoSnapshot, bumpEpoch],
   );
 
   /** Reads an export (notes.jpg, .html, .zip, .json) via /api/import — no AI, session untouched. */

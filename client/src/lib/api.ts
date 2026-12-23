@@ -125,6 +125,7 @@ export function toApiError(status: number, code: string | undefined, serverMessa
         false,
       );
     case 'AI_ERROR':
+    case 'CONTENT_DECLINED':
       return new ApiError(
         code,
         serverMessage || 'The notes couldn’t be read this time. Try again, or use clearer photos.',
@@ -223,6 +224,11 @@ export async function processNotes(
   }
 
   onPhase?.('processing');
+  return readStudyData(res, signal);
+}
+
+/** The validated StudyData of a `{ data }` answer. */
+async function readStudyData(res: Response, signal?: AbortSignal): Promise<StudyData> {
   let json: unknown;
   try {
     json = await res.json();
@@ -236,6 +242,55 @@ export async function processNotes(
   if (!parsed.success) throw invalidResponse(res.status);
   return parsed.data;
 }
+
+/** What the student typed for one uploaded file. */
+export interface TypedPage {
+  name: string;
+  /** Pages of a PDF; 1 for a photo. */
+  pageCount: number;
+  text: string;
+}
+
+/** `POST /api/text`: a study set from typed text, when no reader could read the pages (D99). */
+export async function processTypedNotes(
+  files: readonly TypedPage[],
+  { signal, fetchImpl = fetch }: { signal?: AbortSignal; fetchImpl?: typeof fetch } = {},
+): Promise<StudyData> {
+  let res: Response;
+  try {
+    res = await fetchWithWake(fetchImpl, '/api/text', {
+      method: 'POST',
+      body: JSON.stringify({ files }),
+      signal,
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    });
+  } catch (err) {
+    if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+      throw new ApiError('ABORTED', 'Processing was cancelled.', 0, true);
+    }
+    throw networkError('send your text');
+  }
+  if (!res.ok) {
+    const { code, message } = await readErrorBody(res);
+    if (code === 'VALIDATION_ERROR' && message) throw new ApiError(code, message, res.status, true);
+    throw toApiError(res.status, code, message);
+  }
+  return readStudyData(res, signal);
+}
+
+/** True when a reader answered but found nothing on any page. */
+export function foundNothing(data: StudyData): boolean {
+  return (
+    data.pages.every((p) => !p.extractedText.trim()) &&
+    data.topics.length + data.definitions.length + data.flashcards.length + data.quiz.length === 0
+  );
+}
+
+/** Failures after which typing the text is offered: no reader could read the pages. Not after a
+ * safety stop (CONTENT_DECLINED), and not for a problem with the upload or the connection. */
+const TYPING_HELPS = new Set(['AI_ERROR', 'AI_NOT_CONFIGURED', 'QUOTA_EXCEEDED', 'NO_TEXT']);
+export const canTypeInstead = (code: string | undefined) =>
+  code !== undefined && TYPING_HELPS.has(code);
 
 function invalidResponse(status: number) {
   return new ApiError(

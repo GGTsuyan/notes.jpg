@@ -1,13 +1,15 @@
 import { LIMITS } from '@notes-jpg/shared';
 import { FileText, Image as ImageIcon, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { DropZone } from '../components/DropZone';
 import { ErrorList } from '../components/ErrorList';
 import { ProcessingPanel } from '../components/ProcessingPanel';
+import { TypeNotes } from '../components/TypeNotes';
 import { ICON_STROKE, iconButton, primaryButton, textLink } from '../components/ui';
 import { splitExports } from '../lib/exportFiles';
-import { formatBytes } from '../lib/files';
+import type { TypedPage } from '../lib/api';
+import { fileSignature, formatBytes, typedPages, type UploadItem } from '../lib/files';
 import { useSerialAdd } from '../lib/useSerialAdd';
 import {
   FILE_INPUT_ACCEPT,
@@ -31,6 +33,28 @@ export function AddPagesPage() {
   const [attempted, setAttempted] = useState(false);
   /** Visible line after files are picked: added / skipped / not added. */
   const [addedNote, setAddedNote] = useState('');
+  /** The typing screen's pages (with object URLs) while it is open, and what was typed. */
+  const [typing, setTyping] = useState<UploadItem[] | null>(null);
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const typingUrls = useRef<string[]>([]);
+  const closeTyping = useCallback(() => {
+    for (const url of typingUrls.current) URL.revokeObjectURL(url);
+    typingUrls.current = [];
+    setTyping(null);
+  }, []);
+  useEffect(
+    () => () => {
+      for (const url of typingUrls.current) URL.revokeObjectURL(url);
+    },
+    [],
+  );
+  const setTypingPageCount = useCallback(
+    (id: string, pageCount: number) =>
+      setTyping(
+        (prev) => prev?.map((item) => (item.id === id ? { ...item, pageCount } : item)) ?? null,
+      ),
+    [],
+  );
   const moreRef = useRef<HTMLInputElement>(null);
   /** Guards against a second request (double click) while one runs. */
   const runningRef = useRef(false);
@@ -66,7 +90,7 @@ export function AddPagesPage() {
 
   const remove = (index: number) => setSelected((prev) => prev.filter((_, i) => i !== index));
 
-  const run = async () => {
+  const run = async (texts?: TypedPage[]) => {
     if (runningRef.current) return;
     if (selected.length > pagesLeft) {
       setErrors([
@@ -80,7 +104,10 @@ export function AddPagesPage() {
     runningRef.current = true;
     cancelledRef.current = false;
     try {
-      const report = await addPages(selected.map((s) => s.file));
+      const report = await addPages(
+        selected.map((s) => s.file),
+        texts,
+      );
       if (report) navigate('/review', { state: { added: report } });
       // A cancel while the answer is read can surface as an error: go back to the list instead.
       else if (cancelledRef.current) dismissError();
@@ -93,6 +120,35 @@ export function AddPagesPage() {
     cancelledRef.current = true;
     cancelProcessing();
   };
+
+  /** Same id for the same file, so typed text survives going back to the list. */
+  const openTyping = () => {
+    const items = selected.map((s) => {
+      const url = URL.createObjectURL(s.file);
+      typingUrls.current.push(url);
+      return { id: fileSignature(s.file), file: s.file, kind: s.kind, url };
+    });
+    dismissError();
+    setTyping(items);
+  };
+
+  if (typing) {
+    return (
+      <TypeNotes
+        items={typing}
+        texts={typed}
+        onText={(id, text) => setTyped((prev) => ({ ...prev, [id]: text }))}
+        onPageCount={setTypingPageCount}
+        busy={busy}
+        error={state.error}
+        onBack={() => {
+          dismissError();
+          closeTyping();
+        }}
+        onSubmit={() => void run(typedPages(typing, typed))}
+      />
+    );
+  }
 
   return (
     <section className="mx-auto w-full max-w-2xl pt-4 pb-20 sm:pt-8">
@@ -187,6 +243,7 @@ export function AddPagesPage() {
             onCancel={cancel}
             onRetry={() => void run()}
             onDismiss={dismissError}
+            onType={openTyping}
           />
         ) : (
           <div className="flex flex-col-reverse gap-3 border-t border-line pt-6 sm:flex-row sm:items-center sm:justify-between">

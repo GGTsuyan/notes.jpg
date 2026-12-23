@@ -7,7 +7,7 @@ export function configRouter(config: Config): Router {
   const router = Router();
   router.get('/config', (_req, res) => {
     const payload: ClientConfig = {
-      aiConfigured: Boolean(config.gemini.apiKey) || config.cloudflare !== null,
+      aiConfigured: config.aiConfigured,
       limits: {
         maxFiles: config.limits.maxFiles,
         maxFileBytes: config.limits.maxFileBytes,

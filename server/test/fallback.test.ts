@@ -189,4 +189,30 @@ describe('FallbackProvider', () => {
       expect(local.calls).toEqual([]);
     });
   });
+
+  it('starts no further outside reader once the waiting budget is used (D98)', async () => {
+    let now = 0;
+    const slow = (name: string, ms: number) =>
+      stub(name, () => {
+        now += ms;
+        throw new AiProviderError('busy', 'slow failure');
+      });
+    const run = async (firstMs: number) => {
+      now = 0;
+      const [a, b] = [slow('a', firstMs), slow('b', 60)];
+      const c = stub('c', () => 'C');
+      const local = stub('local', () => 'LOCAL');
+      const links = [a, b, c].map((s) => ({ provider: s.provider, remote: true }));
+      const p = new FallbackProvider(
+        [...links, { provider: local.provider, remote: false }],
+        log,
+        90,
+        () => now,
+      );
+      return [await p.extract(input), [...a.calls, ...b.calls, ...c.calls]];
+    };
+    expect(await run(10)).toEqual(['C', ['a', 'b', 'c']]); // 70 used: c still starts
+    expect(await run(89)).toEqual(['LOCAL', ['a', 'b']]); // b starts at 89; c would start at 149
+    expect(await run(95)).toEqual(['LOCAL', ['a']]);
+  });
 });

@@ -123,6 +123,9 @@ and `.env` (repo root, then `server/`). Precedence: **real environment > `.env.l
 | `CLOUDFLARE_API_TOKEN` | *(blank)* | Cloudflare API token with Workers AI permission, **server-side only** |
 | `CLOUDFLARE_MODEL` | `@cf/mistralai/mistral-small-3.1-24b-instruct` | Workers AI vision model used by the backup |
 | `CLOUDFLARE_DAILY_LIMIT` | `20` | Backup requests per UTC day, so the free 10,000-neuron allowance isn't exhausted (~300 neurons per 2-page upload, measured 2026-12-17) |
+| `AZURE_DOCUMENT_ENDPOINT` | *(blank)* | `https://<name>.cognitiveservices.azure.com`. With the key below, enables the Microsoft text reader after Cloudflare (D98; steps in `docs/DEPLOY-RENDER.md`) |
+| `AZURE_DOCUMENT_KEY` | *(blank)* | Azure Document Intelligence key, **server-side only** |
+| `AZURE_DOCUMENT_DAILY_PAGES` | `15` | Pages per UTC day sent to Microsoft (the free tier allows 500 a month) |
 | `LOCAL_FALLBACK` | `true` | When every model fails or the daily AI quota is used up, read notes without AI (OCR + PDF text); `false` = show the error instead |
 | `AI_TIMEOUT_MS` | `90000` | Abort a Gemini request after this long (5000–600000) → 502 `AI_ERROR` |
 | `MAX_FILES` | `10` | Max files per processing request (1–50) |
@@ -182,7 +185,7 @@ conditions: `source` → `src/index.ts`, `types` → `dist/index.d.ts`, `default
   content (magic bytes), images are auto-rotated, stripped of metadata and resized to ≤ 2000 px JPEG,
   PDFs are sent as-is. One Gemini request per upload; the result is normalised and validated →
   `200 { "data": StudyData }`. Errors: 400 `VALIDATION_ERROR`/`BAD_REQUEST`, 413 `PAYLOAD_TOO_LARGE`,
-  415 `UNSUPPORTED_MEDIA_TYPE`, 429 `RATE_LIMITED`/`QUOTA_EXCEEDED`, 502 `AI_ERROR`, 503 `AI_NOT_CONFIGURED`.
+  415 `UNSUPPORTED_MEDIA_TYPE`, 429 `RATE_LIMITED`/`QUOTA_EXCEEDED`, 502 `AI_ERROR`/`CONTENT_DECLINED`, 503 `AI_NOT_CONFIGURED`.
 - `POST /api/export/html` — JSON body = StudyData (strictly validated; 400 `VALIDATION_ERROR`, 413 over 5 MB) →
   `200 text/html` download `<slug>.html`: a single self-contained offline study guide (summary, flashcards, quiz,
   mind map; no network requests, hash-based CSP, progress in localStorage). No AI involved.

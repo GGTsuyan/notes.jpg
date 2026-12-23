@@ -91,6 +91,12 @@ function declaredKind(file: UploadedFile): DetectedKind | null {
   return MIME_KINDS[file.mimetype.toLowerCase()] ?? null;
 }
 
+/** `StudyData.pages[].sourceName` for each page of a file (the client matches files by it). */
+export function pageNames(name: string, pageCount: number): string[] {
+  if (pageCount <= 1) return [name];
+  return Array.from({ length: pageCount }, (_, i) => `${name} (page ${i + 1})`);
+}
+
 async function compressImage(file: UploadedFile, name: string): Promise<Buffer> {
   try {
     return await sharp(file.buffer, { failOn: 'error' })
@@ -207,11 +213,8 @@ export async function prepareUpload(
         pageCount,
         firstPage: nextPage,
       });
-      for (let p = 1; p <= pageCount; p++) {
-        pages.push({
-          pageNumber: nextPage + p - 1,
-          sourceName: pageCount > 1 ? `${name} (page ${p})` : name,
-        });
+      for (const [i, sourceName] of pageNames(name, pageCount).entries()) {
+        pages.push({ pageNumber: nextPage + i, sourceName });
       }
       nextPage += pageCount;
     } else {

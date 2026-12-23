@@ -17,6 +17,20 @@ required to create one: check at sign-up, and **stop if it asks for a card** (th
 4. Health check path: `/api/health`. Deploy. Open the `.onrender.com` URL.
 5. Update: push to GitHub; Render redeploys. See PRIVACY.md and LIMITATIONS.md.
 
+## Optional: the Microsoft backup reader (D98)
+Off until both values below are set. **Before turning it on, update the privacy text** (the About page and
+PRIVACY.md do not name Microsoft yet, and say nothing else is sent out after Cloudflare).
+
+1. Create an Azure account at https://azure.microsoft.com/free (needs a non-prepaid card), or at
+   https://azure.microsoft.com/free/students (school email, no card).
+2. In https://portal.azure.com choose *Create a resource*, search for **Document Intelligence**, *Create*. Pick any
+   region and name, and pricing tier **Free F0** (never S0, which costs money).
+3. Open the new resource > *Keys and Endpoint*. Copy **KEY 1** and the **Endpoint**
+   (`https://<name>.cognitiveservices.azure.com/`).
+4. In Render: your service > *Environment* > add `AZURE_DOCUMENT_ENDPOINT` and `AZURE_DOCUMENT_KEY` > *Save*.
+   Never put the key in the repo. `AZURE_DOCUMENT_DAILY_PAGES` is optional (default 15).
+5. After the restart the log line shows `ai=…+microsoft`. To turn it off, delete the key.
+
 ## Tested locally (2026-12-16)
 The Dockerfile image was run with `--memory=512m --cpus=0.1` (Render's free limits): health OK, a real notes.jpg export
 (243 KB) returned 200 in 16.7 s, peak about 125 MB, no out-of-memory kill. A maximum-size build was NOT retested at these

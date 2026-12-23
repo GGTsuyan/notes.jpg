@@ -64,6 +64,22 @@ const EnvSchema = z.object({
   ),
   /** Cloudflare requests per UTC day (stays inside the free 10,000-neuron allowance). */
   CLOUDFLARE_DAILY_LIMIT: intInRange(1, 10_000, 20),
+  /** Backup text reader on Azure Document Intelligence, after Cloudflare (D98). Both must be set. */
+  AZURE_DOCUMENT_ENDPOINT: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .trim()
+      // The key is sent here, so only Microsoft's own addresses are accepted.
+      .regex(
+        /^https:\/\/[A-Za-z0-9-]+\.(?:cognitiveservices\.azure\.com|api\.cognitive\.microsoft\.com)\/?$/,
+        'AZURE_DOCUMENT_ENDPOINT must look like https://<name>.cognitiveservices.azure.com',
+      )
+      .optional(),
+  ),
+  AZURE_DOCUMENT_KEY: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+  /** Azure pages per UTC day (the free tier allows 500 a month). */
+  AZURE_DOCUMENT_DAILY_PAGES: intInRange(1, 10_000, 15),
   /** Read notes without AI (OCR / PDF text) when every Gemini model fails or the quota is used up. */
   LOCAL_FALLBACK: z.preprocess(emptyToUndefined, z.enum(['true', 'false']).default('true')),
   AI_TIMEOUT_MS: intInRange(5_000, 600_000, 90_000),
@@ -145,6 +161,10 @@ export interface Config {
   };
   /** Backup AI on Cloudflare Workers AI; null when not configured. Token is server-side only. */
   cloudflare: { accountId: string; apiToken: string; model: string; dailyLimit: number } | null;
+  /** Backup text reader on Azure Document Intelligence; null when not configured. */
+  microsoft: { endpoint: string; apiKey: string; dailyPages: number } | null;
+  /** At least one outside reader is set up. */
+  aiConfigured: boolean;
   /** Read notes without AI when Gemini can't (OCR + rules). */
   localFallback: boolean;
   limits: {
@@ -214,6 +234,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
             dailyLimit: e.CLOUDFLARE_DAILY_LIMIT,
           }
         : null,
+    microsoft:
+      e.AZURE_DOCUMENT_ENDPOINT && e.AZURE_DOCUMENT_KEY
+        ? {
+            endpoint: e.AZURE_DOCUMENT_ENDPOINT,
+            apiKey: e.AZURE_DOCUMENT_KEY,
+            dailyPages: e.AZURE_DOCUMENT_DAILY_PAGES,
+          }
+        : null,
+    aiConfigured: Boolean(
+      e.GEMINI_API_KEY ||
+      (e.CLOUDFLARE_ACCOUNT_ID && e.CLOUDFLARE_API_TOKEN) ||
+      (e.AZURE_DOCUMENT_ENDPOINT && e.AZURE_DOCUMENT_KEY),
+    ),
     localFallback: e.LOCAL_FALLBACK === 'true',
     limits: {
       maxFiles: e.MAX_FILES,

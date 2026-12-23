@@ -7,9 +7,11 @@ import { PageTile } from '../components/PageTile';
 import { PageZoom } from '../components/PageZoom';
 import { ProcessingPanel } from '../components/ProcessingPanel';
 import { SelectBar } from '../components/SelectBar';
+import { TypeNotes } from '../components/TypeNotes';
 import { UndoToast } from '../components/review/UndoToast';
 import { primaryButton, smallGhostButton } from '../components/ui';
-import { formatBytes } from '../lib/files';
+import type { TypedPage } from '../lib/api';
+import { formatBytes, typedPages } from '../lib/files';
 import { rotateClockwise } from '../lib/rotate';
 import { useSerialAdd } from '../lib/useSerialAdd';
 import {
@@ -37,6 +39,9 @@ export function PreviewPage() {
   const selectToggleRef = useRef<HTMLButtonElement>(null);
   /** Pages being turned right now (the tile shows a busy state). */
   const [rotatingIds, setRotatingIds] = useState<ReadonlySet<string>>(() => new Set());
+  /** The typing screen, and what was typed for each page (kept while going back and forth). */
+  const [typing, setTyping] = useState(false);
+  const [typed, setTyped] = useState<Record<string, string>>({});
   /** Guards against a second "Process notes" (double click) while one request runs. */
   const runningRef = useRef(false);
   const cancelledRef = useRef(false);
@@ -113,13 +118,13 @@ export function PreviewPage() {
     }
   };
 
-  const runProcess = async () => {
+  const runProcess = async (texts?: TypedPage[]) => {
     if (runningRef.current) return;
     runningRef.current = true;
     cancelledRef.current = false;
     setSelectMode(false);
     try {
-      const ok = await session.process();
+      const ok = await session.process(texts);
       if (ok) navigate('/review');
       // Cancelling while the answer is being read can surface as an error: the user asked to
       // stop, so go straight back to the pages instead.
@@ -196,6 +201,24 @@ export function PreviewPage() {
     `${total} ${total === 1 ? 'file' : 'files'}` +
     (pdfPagesKnown ? ` · ${pageTotal} ${pageTotal === 1 ? 'page' : 'pages'}` : '');
   const tooManyPages = pdfPagesKnown && pageTotal > LIMITS.maxPages;
+
+  if (typing) {
+    return (
+      <TypeNotes
+        items={state.files}
+        texts={typed}
+        onText={(id, text) => setTyped((prev) => ({ ...prev, [id]: text }))}
+        onPageCount={session.setPageCount}
+        busy={busy}
+        error={state.error}
+        onBack={() => {
+          session.dismissError();
+          setTyping(false);
+        }}
+        onSubmit={() => void runProcess(typedPages(state.files, typed))}
+      />
+    );
+  }
 
   const endDrag = () => {
     setDragId(null);
@@ -341,6 +364,10 @@ export function PreviewPage() {
             onCancel={cancel}
             onRetry={() => void runProcess()}
             onDismiss={session.dismissError}
+            onType={() => {
+              session.dismissError();
+              setTyping(true);
+            }}
           />
         </div>
       )}

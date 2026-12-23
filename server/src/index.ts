@@ -22,7 +22,7 @@ function main() {
   const onListening = () => {
     console.info(
       `notes.jpg server listening on http://${config.host ?? 'localhost'}:${config.port} ` +
-        `(env=${config.nodeEnv}, ai=${[config.gemini.apiKey ? 'gemini' : '', config.cloudflare ? 'cloudflare' : ''].filter(Boolean).join('+') || 'not configured'}, ` +
+        `(env=${config.nodeEnv}, ai=${[config.gemini.apiKey ? 'gemini' : '', config.cloudflare ? 'cloudflare' : '', config.microsoft ? 'microsoft' : ''].filter(Boolean).join('+') || 'not configured'}, ` +
         `exports=${config.concurrency.exportWorkers ? `${config.concurrency.export} worker(s)` : 'inline'}, ` +
         `trust proxy=${JSON.stringify(config.trustProxy)})`,
     );

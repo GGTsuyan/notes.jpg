@@ -18,6 +18,12 @@ services:
         sync: false
       - key: CLOUDFLARE_DAILY_LIMIT
         value: "20"
+      - key: AZURE_DOCUMENT_ENDPOINT
+        sync: false
+      - key: AZURE_DOCUMENT_KEY
+        sync: false
+      - key: AZURE_DOCUMENT_DAILY_PAGES
+        value: "15"
       - key: LOCAL_FALLBACK
         value: "true"
       - key: TRUST_PROXY
