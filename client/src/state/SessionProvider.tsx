@@ -18,6 +18,7 @@ import {
   processTypedNotes,
 } from '../lib/api';
 import type { ImportedFile, TypedPage } from '../lib/api';
+import { findRecentRead, readKey, rememberRead } from '../lib/recentReads';
 import { createId, detectKind, importedNameIndex, type UploadItem } from '../lib/files';
 import { browserIdbStore, type KeyValueStore } from '../lib/idb';
 import { prepareUploads, warmUploadCopies } from '../lib/shrink';
@@ -640,6 +641,11 @@ export function SessionProvider({
     ) => {
       dispatch({ type: 'setStatus', status: 'uploading' });
       if (typed) return processTypedNotes(typed, { signal, fetchImpl });
+      // The same pages were read a moment ago in this tab: no need to use up another read.
+      const key = await readKey(files);
+      if (signal.aborted) throw new ApiError('ABORTED', 'Processing was cancelled.', 0, true);
+      const recent = findRecentRead(key);
+      if (recent) return recent;
       // Light copies go to the server; the full-size files stay in the session.
       const uploads = await prepareUploads(files, limitsRef.current.maxFileBytes);
       if (signal.aborted) throw new ApiError('ABORTED', 'Processing was cancelled.', 0, true);
@@ -656,6 +662,7 @@ export function SessionProvider({
           true,
         );
       }
+      rememberRead(key, data);
       return data;
     },
     [fetchImpl],

@@ -19,4 +19,5 @@ URL.revokeObjectURL = vi.fn();
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  sessionStorage.clear();
 });
