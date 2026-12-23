@@ -2,7 +2,7 @@ import type { Server } from 'node:http';
 import type { Config } from './config.js';
 
 /** Room for the local reader (OCR on a small server) after the remote ones. */
-const LOCAL_READER_ALLOWANCE_MS = 120_000;
+const LOCAL_READER_ALLOWANCE_MS = 200_000;
 
 /**
  * Socket idle timeout while an upload is being read. The socket is silent for the whole chain, and

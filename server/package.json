@@ -29,6 +29,7 @@
     "fontkit": "^3.1.1",
     "helmet": "^9.0.0",
     "multer": "^2.5.0",
+    "onnxruntime-node": "^1.31.1",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
     "pdfkit": "^0.21.0",

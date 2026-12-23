@@ -331,7 +331,7 @@ describe('POST /api/process', () => {
       server.close();
     }
     // Two slow remote readers plus the local one fit.
-    expect(processSocketTimeoutMs(testConfig())).toBe(300_000);
+    expect(processSocketTimeoutMs(testConfig())).toBe(380_000);
   });
 
   describe('no-AI fallback', () => {

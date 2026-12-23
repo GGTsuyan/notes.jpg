@@ -1,13 +1,13 @@
 import { StudyDataSchema } from '@notes-jpg/shared';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { createAfterQuotaProvider, createApp, createDefaultProvider } from '../src/app.js';
+import { usable, createAfterQuotaProvider, createApp, createDefaultProvider } from '../src/app.js';
 import { BACKUP_NOTICE } from '../src/ai/local/study.js';
-import { MicrosoftProvider } from '../src/ai/microsoft.js';
+import { microsoftTimeoutMs, MicrosoftProvider } from '../src/ai/microsoft.js';
 import { normalizeStudyData } from '../src/ai/normalize.js';
 import { AiProviderError, type AiProvider, type ExtractionInput } from '../src/ai/provider.js';
 import { loadConfig } from '../src/config.js';
-import { silentLogger, testConfig } from './helpers.js';
+import { aiAnswer, silentLogger, testConfig } from './helpers.js';
 
 const KEY = 'azure-secret-key-123';
 const ENDPOINT = 'https://my-notes.cognitiveservices.azure.com';
@@ -190,6 +190,10 @@ describe('MicrosoftProvider', () => {
     await make(short.impl).extract(upload(image(1)));
     expect(short.of('POST')).toHaveLength(2);
 
+    const always = azure({ post: { status: 429 } });
+    expect((await failure(make(always.impl).extract(upload(image(1))))).kind).toBe('quota');
+    expect(always.of('POST')).toHaveLength(4);
+
     const long = azure({ post: { status: 429, headers: { 'retry-after': '86400' } } });
     expect((await failure(make(long.impl).extract(upload(image(1))))).kind).toBe('quota');
     const out = azure({
@@ -234,6 +238,18 @@ describe('MicrosoftProvider', () => {
     controller.abort();
     expect((await failure(pending)).kind).toBe('aborted');
   });
+});
+
+it('Microsoft gets more time for more pages, up to a minute', () => {
+  expect([1, 5, 10, 30].map(microsoftTimeoutMs)).toEqual([24_000, 40_000, 60_000, 60_000]);
+});
+
+it('an answer that can’t become a study set makes room for the next reader', async () => {
+  const raw = async (answer: unknown) =>
+    usable({ name: 'x', extract: async () => answer }).extract(upload(image(1)));
+  expect((await failure(raw({ title: 'no pages' }))).kind).toBe('bad_output');
+  expect((await failure(raw('text'))).kind).toBe('bad_output');
+  await expect(raw(aiAnswer(1))).resolves.toEqual(aiAnswer(1));
 });
 
 describe('Microsoft in the config and the chain', () => {

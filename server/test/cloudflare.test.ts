@@ -10,6 +10,8 @@ import { GeminiProvider } from '../src/ai/gemini.js';
 import { AiProviderError, type AiProvider, type ExtractionInput } from '../src/ai/provider.js';
 import { loadConfig } from '../src/config.js';
 
+import { aiAnswer } from './helpers.js';
+
 const TOKEN = 'cf-secret-token-123';
 const ACCOUNT = 'a'.repeat(32);
 
@@ -23,7 +25,10 @@ const image = (page: number) => ({
 });
 const input = {
   files: [image(1), image(2)],
-  pages: [{ pageNumber: 1 }, { pageNumber: 2 }],
+  pages: [
+    { pageNumber: 1, sourceName: 'a.jpg' },
+    { pageNumber: 2, sourceName: 'b.jpg' },
+  ],
 } as unknown as ExtractionInput;
 const pdfInput = {
   files: [{ ...image(1), kind: 'pdf', mimeType: 'application/pdf' }],
@@ -224,13 +229,14 @@ describe('config and provider chain', () => {
     });
     try {
       const config = loadConfig({ ...base, GEMINI_API_KEY: 'g' });
+      const cloudflare = { name: 'cloudflare', extract: async () => aiAnswer(1) };
       const p = createDefaultProvider(
         config,
         named('local'),
         { warn: () => {} },
-        { cloudflare: named('cloudflare'), microsoft: null },
+        { cloudflare, microsoft: null },
       );
-      await expect(p!.extract(input)).resolves.toBe('cloudflare');
+      await expect(p!.extract(input)).resolves.toEqual(aiAnswer(1));
       expect(seen).toEqual(['gemini']);
     } finally {
       spy.mockRestore();
@@ -262,14 +268,15 @@ describe('config and provider chain', () => {
   });
 
   it('after the daily Gemini quota: Cloudflare, then local', async () => {
+    const cloudflare = { name: 'cloudflare', extract: async () => aiAnswer(1) };
     const p = createAfterQuotaProvider(
       loadConfig(base),
-      { cloudflare: named('cloudflare'), microsoft: null },
+      { cloudflare, microsoft: null },
       named('local'),
       { warn: () => {} },
     );
     expect(p!.name).toBe('cloudflare>local');
-    await expect(p!.extract(input)).resolves.toBe('cloudflare');
+    await expect(p!.extract(input)).resolves.toEqual(aiAnswer(1));
     expect(
       createAfterQuotaProvider(
         loadConfig(base),

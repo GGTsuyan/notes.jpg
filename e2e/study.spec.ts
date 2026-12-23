@@ -891,7 +891,15 @@ test.describe('study companion', () => {
     await expect(map).toBeVisible();
     const scale = page.getByRole('toolbar', { name: 'Map view' }).locator('span.font-mono');
     const pct = async () => Number((await scale.textContent())!.replace('%', ''));
-    const start = await pct();
+    // The map fits itself after it opens: wait until the scale has settled.
+    let start = NaN;
+    await expect
+      .poll(async () => {
+        const before = start;
+        start = await pct();
+        return start === before;
+      })
+      .toBe(true);
     await page.getByRole('button', { name: 'Zoom in' }).click();
     await expect.poll(pct).toBeGreaterThan(start);
     const zoomed = await pct();

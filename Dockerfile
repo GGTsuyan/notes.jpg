@@ -3,9 +3,13 @@
 #   docker build -t notes-jpg .
 #   docker run --rm -p 7860:7860 -e GEMINI_API_KEY=... notes-jpg
 
+# The reading engine's npm package offers a GPU build for download; the CPU build is included.
+# (ENV per stage, as stages don't share it.)
+
 # ---- build: install everything, compile shared + server + client ------------------------------
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
+ENV ONNXRUNTIME_NODE_INSTALL=skip
 COPY package.json package-lock.json ./
 COPY shared/package.json shared/
 COPY server/package.json server/
@@ -20,11 +24,13 @@ RUN npm run build
 # ---- deps: production dependencies only --------------------------------------------------------
 FROM node:22-bookworm-slim AS deps
 WORKDIR /app
+ENV ONNXRUNTIME_NODE_INSTALL=skip
 COPY package.json package-lock.json ./
 COPY shared/package.json shared/
 COPY server/package.json server/
 COPY client/package.json client/
-RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
+RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force \
+  && rm -rf node_modules/onnxruntime-node/bin/napi-v*/darwin node_modules/onnxruntime-node/bin/napi-v*/win32
 
 # ---- runtime ----------------------------------------------------------------------------------
 FROM node:22-bookworm-slim AS runtime

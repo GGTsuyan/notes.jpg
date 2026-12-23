@@ -4,13 +4,18 @@
  * providers return, so normalize + StudyData validation apply unchanged.
  */
 
+import { CELL_GAP } from './layout.js';
+
 export interface LocalPage {
   pageNumber: number;
   text: string;
   confidence: 'high' | 'medium' | 'low';
   unclearSegments: string[];
-  /** Set when the page had no readable text (blank, or a scan with no text layer). */
-  problem?: 'blank_page' | 'unreadable_page';
+  /**
+   * Why the page has no text: blank, a scan with no text layer, an error while reading it, or no
+   * time left to read it.
+   */
+  problem?: 'blank_page' | 'unreadable_page' | 'failed_page' | 'no_time';
 }
 
 export const LOCAL_NOTICE =
@@ -28,8 +33,22 @@ interface Section {
 const BULLET = /^\s*(?:[-*•▪◦·]|\d{1,2}[.)])\s+/;
 const stripBullet = (l: string) => l.replace(BULLET, '').trim();
 
+/** "Name: …" and the like at the top of school paper: not something to study. */
+const PAPER_LABEL =
+  /^(?:name|date|teacher|section|grade\s*(?:&|and|\/)\s*section|score|school|page|pangalan|petsa|guro|pahina)\s*:/i;
+/** "Chapter 2: Plants", "Lesson: Cells": a title, although it looks like "term: definition". */
+const TITLE_LABEL =
+  /^(?:(?:chapter|lesson|unit|module|topic|part|week|quarter|lecture|aralin|yunit|kabanata)\s*(?:\d+|[IVX]+)|topic|lesson|title|aralin|paksa)\s*[:–—-]\s*\S/i;
+/** Labels that introduce a remark, not a term. */
+const REMARK =
+  /^(?:note|notes|remember|reminder|tip|important|examples?|homework|assignment|answer|question)$/i;
+/** "term: definition", also with = or a dash. Not the colon of 10:30 or https://. */
+const EXPLICIT = /^([^:=\n]{2,50}?)\s*(?::(?![\d/])|=|—|–|\s-\s|\t)\s*(\S.*)$/;
+
 function isHeading(line: string): boolean {
   const t = line.trim();
+  if (t.length <= 80 && TITLE_LABEL.test(t)) return true;
+  if (EXPLICIT.test(t)) return false;
   if (t.length < 3 || t.length > 60 || BULLET.test(t)) return false;
   if (/[.!?]$/.test(t)) return false;
   if (/^[A-Z0-9 \-–:&/(),'’]+$/.test(t) && /[A-Z]{3}/.test(t)) return true;
@@ -49,24 +68,60 @@ function sentences(text: string): string[] {
     .filter((s) => s.length > 3);
 }
 
-const DEF_PATTERNS: RegExp[] = [
-  /^([^:=\n]{2,50}?)\s*(?::|=|—|–|\s-\s)\s*(.{6,})$/,
-  /^([A-Za-zÀ-ÿ][^,.:;\n]{1,45}?)\s+(?:is|are|means|refers to|ay)\s+(.{6,})$/i,
-];
+const IMPLICIT = /^([A-Za-zÀ-ÿ][^,.:;\n]{1,45}?)\s+(?:is|are|means|refers to|ay)\s+(.{6,})$/i;
 
 export function findDefinition(line: string): { term: string; definition: string } | null {
   const t = stripBullet(line).replace(/[.]+$/, '');
-  if (t.length > 220 || t.split(/\s+/).length < 3) return null;
-  for (const re of DEF_PATTERNS) {
+  if (t.length > 450 || PAPER_LABEL.test(t) || TITLE_LABEL.test(t)) return null;
+  for (const re of [EXPLICIT, IMPLICIT]) {
     const m = re.exec(t);
     if (!m) continue;
     const term = m[1]!.trim().replace(/^(the|a|an|ang)\s+/i, '');
     const definition = m[2]!.trim();
-    if (term.split(/\s+/).length > 5 || term.length < 2) continue;
+    if (term.split(/\s+/).length > 5 || term.length < 2 || REMARK.test(term)) continue;
+    if (!/\p{L}{2}/u.test(term) || !/\p{L}/u.test(definition) || definition.length < 3) continue;
     if (/^(it|this|that|there|these|those|they|he|she|we|i)\b/i.test(term)) continue;
     return { term: term[0]!.toUpperCase() + term.slice(1), definition };
   }
   return null;
+}
+
+/** Lines shorter than this are not taken for a full, wrapped line. */
+const MIN_WRAPPED_CHARS = 20;
+
+/**
+ * Puts sentences that wrap over several lines back together, so a definition isn't cut off at the
+ * end of its first line. Only when it is clear: the text started with a capital or a bullet, the
+ * line is about as long as the lines around it (its next word would not have fit), it has no end
+ * mark, and the next line goes on in lower case. Notes written all in lower case stay as they are.
+ */
+export function joinWrapped(lines: readonly string[]): string[] {
+  const out: string[] = [];
+  let open = false; // the last entry of `out` may continue on the next line
+  lines.forEach((raw, i) => {
+    const line = raw.trim();
+    const previous = lines[i - 1]?.trim() ?? '';
+    if (open && /^\p{Ll}/u.test(line) && !EXPLICIT.test(line)) {
+      const around = lines.slice(Math.max(0, i - 6), i + 6).map((l) => l.trim().length);
+      const firstWord = /^\S+/.exec(line)![0].length;
+      const full =
+        previous.length >= MIN_WRAPPED_CHARS &&
+        previous.length + 1 + firstWord >= 0.85 * Math.max(...around);
+      const split = /\p{L}-$/u.test(previous);
+      if (full || split) {
+        const last = out.pop()!;
+        out.push(split ? last.slice(0, -1) + line : `${last} ${line}`);
+        open = !/[.!?;:]$/.test(line);
+        return;
+      }
+    }
+    out.push(line);
+    open =
+      (BULLET.test(line) || /^[^\p{L}]*\p{Lu}/u.test(line)) &&
+      !/[.!?;:]$/.test(line) &&
+      !isHeading(line);
+  });
+  return out;
 }
 
 function sectionsOf(lines: string[], fallbackTitle: string): Section[] {
@@ -86,7 +141,12 @@ function sectionsOf(lines: string[], fallbackTitle: string): Section[] {
       cur.lines.push(line);
     }
   }
-  return out.filter((s) => s.lines.length > 0);
+  const filled = out.filter((s) => s.lines.length > 0);
+  // Only lines that look like headings (a list of names): still something to study.
+  if (filled.length === 0 && out.length > 0) {
+    return [{ title: fallbackTitle, lines: out.map((s) => s.title) }];
+  }
+  return filled;
 }
 
 const short = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}…`);
@@ -104,7 +164,9 @@ export function buildLocalExtraction({
   fallbackTitle,
   notice = LOCAL_NOTICE,
 }: LocalInput): unknown {
-  const allLines = pages.flatMap((p) => p.text.split('\n'));
+  const allLines = pages
+    .flatMap((p) => joinWrapped(p.text.split('\n')))
+    .filter((l) => !PAPER_LABEL.test(l));
   const firstHeading = allLines.map((l) => l.trim()).find((l) => isHeading(l));
   const title = short((firstHeading ?? fallbackTitle).replace(/:$/, ''), 120) || 'Notes';
 
@@ -196,6 +258,18 @@ export function buildLocalExtraction({
         message: 'This page is a scan without readable text, so it was skipped.',
         pageNumber: p.pageNumber,
       });
+    } else if (p.problem === 'failed_page') {
+      warnings.push({
+        code: 'unreadable_page',
+        message: 'This page couldn’t be read, so it was skipped.',
+        pageNumber: p.pageNumber,
+      });
+    } else if (p.problem === 'no_time') {
+      warnings.push({
+        code: 'unreadable_page',
+        message: 'There wasn’t enough time to read this page. Upload it again on its own.',
+        pageNumber: p.pageNumber,
+      });
     } else if (p.unclearSegments.length > 0 || p.confidence === 'low') {
       warnings.push({
         code: 'unclear_text',
@@ -211,7 +285,7 @@ export function buildLocalExtraction({
     language: /\b(ang|ng|sa|ay|mga|na|ito)\b/i.test(allLines.join(' ')) ? ['en', 'fil'] : ['en'],
     pages: pages.map((p) => ({
       pageNumber: p.pageNumber,
-      extractedText: p.text,
+      extractedText: p.text.replaceAll(CELL_GAP, '   '),
       confidence: p.confidence,
       unclearSegments: p.unclearSegments,
     })),

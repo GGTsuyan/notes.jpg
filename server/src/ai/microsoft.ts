@@ -17,13 +17,17 @@ import {
  * reader reads a PDF's text layer. Results are deleted from Microsoft as soon as they are read.
  */
 export const DEFAULT_MICROSOFT_DAILY_PAGES = 15;
-export const DEFAULT_MICROSOFT_TIMEOUT_MS = 30_000;
+/** At one request a second a page takes a few seconds: 24 s for one page, 60 s for ten. */
+export const microsoftTimeoutMs = (pages: number): number =>
+  Math.min(60_000, 20_000 + 4_000 * pages);
 const API_VERSION = '2024-11-30';
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 /** One request a second, with a little room. */
 const REQUEST_GAP_MS = 1_100;
 /** A longer Retry-After means the monthly allowance, not the per-second limit. */
 const MAX_RETRY_AFTER_MS = 10_000;
+/** Per request; after that the limit is not the per-second one. */
+const MAX_RETRIES = 3;
 const DELETE_ATTEMPTS = 3;
 const DELETE_TIMEOUT_MS = 10_000;
 
@@ -33,7 +37,7 @@ export interface MicrosoftProviderOptions {
   apiKey: string;
   /** Pages per UTC day before stepping aside. */
   dailyPages?: number;
-  /** For the whole upload. */
+  /** For the whole upload (default: by its number of pages). */
   timeoutMs?: number;
   /** For tests. */
   fetchImpl?: typeof fetch;
@@ -58,7 +62,7 @@ export class MicrosoftProvider implements AiProvider {
   private readonly origin: string;
   private readonly apiKey: string;
   private readonly dailyPages: number;
-  private readonly timeoutMs: number;
+  private readonly timeoutMs: number | undefined;
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => Date;
   private readonly sleep: (ms: number) => Promise<void>;
@@ -72,7 +76,7 @@ export class MicrosoftProvider implements AiProvider {
     this.origin = new URL(options.endpoint).origin;
     this.apiKey = options.apiKey;
     this.dailyPages = options.dailyPages ?? DEFAULT_MICROSOFT_DAILY_PAGES;
-    this.timeoutMs = options.timeoutMs ?? DEFAULT_MICROSOFT_TIMEOUT_MS;
+    this.timeoutMs = options.timeoutMs;
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.now = options.now ?? (() => new Date());
     this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -103,7 +107,8 @@ export class MicrosoftProvider implements AiProvider {
       throw new AiProviderError('quota', `Microsoft daily cap of ${this.dailyPages} pages reached`);
     }
 
-    const timeout = AbortSignal.timeout(this.timeoutMs);
+    const timeoutMs = this.timeoutMs ?? microsoftTimeoutMs(input.files.length);
+    const timeout = AbortSignal.timeout(timeoutMs);
     const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
     const results: string[] = [];
     try {
@@ -121,7 +126,7 @@ export class MicrosoftProvider implements AiProvider {
     } catch (err) {
       if (options.signal?.aborted) throw new AiProviderError('aborted', 'Client disconnected');
       if (timeout.aborted) {
-        throw new AiProviderError('timeout', `Microsoft did not finish in ${this.timeoutMs} ms`);
+        throw new AiProviderError('timeout', `Microsoft did not finish in ${timeoutMs} ms`);
       }
       if (err instanceof AiProviderError) throw err;
       const message = redact(err instanceof Error ? err.message : String(err), this.apiKey);
@@ -176,7 +181,7 @@ export class MicrosoftProvider implements AiProvider {
 
   /** Sends one request; waits and repeats while only the per-second limit is in the way. */
   private async request(url: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
-    for (;;) {
+    for (let retries = 0; ; retries++) {
       const response = await this.fetchImpl(url, {
         ...init,
         headers: { ...init.headers, 'Ocp-Apim-Subscription-Key': this.apiKey },
@@ -188,7 +193,7 @@ export class MicrosoftProvider implements AiProvider {
       const { status } = response;
       if (status === 429) {
         const retryAfter = Number(response.headers.get('retry-after') ?? '1') * 1_000;
-        if (retryAfter <= MAX_RETRY_AFTER_MS) {
+        if (retries < MAX_RETRIES && retryAfter <= MAX_RETRY_AFTER_MS) {
           await this.wait(Math.max(REQUEST_GAP_MS, retryAfter), signal);
           continue;
         }

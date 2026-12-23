@@ -4,7 +4,8 @@ import { FallbackProvider, type ChainLink } from './ai/fallback.js';
 import { GeminiProvider } from './ai/gemini.js';
 import { LocalReader } from './ai/local/index.js';
 import { MicrosoftProvider } from './ai/microsoft.js';
-import type { AiProvider } from './ai/provider.js';
+import { AiOutputError, normalizeStudyData } from './ai/normalize.js';
+import { AiProviderError, type AiProvider } from './ai/provider.js';
 import type { Config } from './config.js';
 import { createErrorHandler, notFoundHandler, type Logger } from './middleware/errors.js';
 import { InlineRunner, WorkerPool, type ExportRunner } from './exports/runner.js';
@@ -79,6 +80,23 @@ export function createExportRunner(config: Config): ExportRunner {
     : new InlineRunner();
 }
 
+/** An answer that can't become a study set counts as a failure, so the next reader gets a turn. */
+export function usable(provider: AiProvider): AiProvider {
+  return {
+    name: provider.name,
+    async extract(input, options) {
+      const raw = await provider.extract(input, options);
+      try {
+        normalizeStudyData(raw, { pages: input.pages, now: new Date() });
+      } catch (err) {
+        if (err instanceof AiOutputError) throw new AiProviderError('bad_output', err.message);
+        throw err;
+      }
+      return raw;
+    },
+  };
+}
+
 /** No further outside reader is started once this much of the wait is used (D98). */
 const toProvider = (
   chain: ChainLink[],
@@ -124,7 +142,7 @@ export interface OutsideBackups {
 const backupLinks = ({ cloudflare, microsoft }: OutsideBackups): ChainLink[] =>
   [cloudflare, microsoft]
     .filter((provider) => provider !== null)
-    .map((provider) => ({ provider, remote: true }));
+    .map((provider) => ({ provider: usable(provider), remote: true }));
 
 /**
  * Default provider from config: the main Gemini model, then the backup Gemini models, then
@@ -142,7 +160,7 @@ export function createDefaultProvider(
   const { apiKey, model, fallbackModels, timeoutMs } = config.gemini;
   const chain: ChainLink[] = apiKey
     ? [model, ...fallbackModels].map((m) => ({
-        provider: new GeminiProvider({ apiKey, model: m, timeoutMs }) as AiProvider,
+        provider: usable(new GeminiProvider({ apiKey, model: m, timeoutMs })),
         remote: true,
         family: 'gemini',
       }))
@@ -174,7 +192,7 @@ export function createApp(deps: AppDeps): Express {
     deps.localProvider !== undefined
       ? deps.localProvider
       : deps.aiProvider === undefined && config.localFallback
-        ? new LocalReader()
+        ? new LocalReader(undefined, undefined, { warn: (m) => logger.error(m) })
         : null;
   const chainLogger = { warn: (m: string) => logger.error(m) };
   const own = deps.aiProvider === undefined;
