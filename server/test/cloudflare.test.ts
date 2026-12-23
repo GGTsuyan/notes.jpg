@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createAfterQuotaProvider, createDefaultProvider } from '../src/app.js';
 import {
   buildCloudflareBody,
@@ -6,6 +6,7 @@ import {
   JSON_SHAPE,
   parseModelJson,
 } from '../src/ai/cloudflare.js';
+import { GeminiProvider } from '../src/ai/gemini.js';
 import { AiProviderError, type AiProvider, type ExtractionInput } from '../src/ai/provider.js';
 import { loadConfig } from '../src/config.js';
 
@@ -213,6 +214,27 @@ describe('config and provider chain', () => {
       named('cloudflare'),
     );
     expect(p!.name).toBe('gemini>gemini>gemini>cloudflare>local');
+  });
+
+  it('a recitation stop skips the backup Gemini models in the default chain', async () => {
+    const seen: string[] = [];
+    const spy = vi.spyOn(GeminiProvider.prototype, 'extract').mockImplementation(async () => {
+      seen.push('gemini');
+      throw new AiProviderError('recitation', 'Response stopped: RECITATION');
+    });
+    try {
+      const config = loadConfig({ ...base, GEMINI_API_KEY: 'g' });
+      const p = createDefaultProvider(
+        config,
+        named('local'),
+        { warn: () => {} },
+        named('cloudflare'),
+      );
+      await expect(p!.extract(input)).resolves.toBe('cloudflare');
+      expect(seen).toEqual(['gemini']);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('uses Cloudflare alone (then local) when there is no Gemini key', () => {

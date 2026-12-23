@@ -1,10 +1,17 @@
 import { StudyDataSchema } from '@notes-jpg/shared';
 import sharp from 'sharp';
+import { FinishReason, GenerateContentResponse } from '@google/genai';
+import { createServer } from 'node:http';
 import request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp, type AppDeps } from '../src/app.js';
 import { FallbackProvider } from '../src/ai/fallback.js';
+import { GeminiProvider } from '../src/ai/gemini.js';
+import { LocalReader } from '../src/ai/local/index.js';
+import { LOCAL_NOTICE } from '../src/ai/local/study.js';
 import { AiProviderError } from '../src/ai/provider.js';
+import { processSocketTimeoutMs } from '../src/http.js';
+import { DailyQuota } from '../src/quota.js';
 import {
   corruptPdf,
   makeEncryptedPdf,
@@ -176,6 +183,7 @@ describe('POST /api/process', () => {
     ['timeout', /took too long/],
     ['busy', /busy right now.*in a minute/],
     ['blocked', /declined their content/],
+    ['recitation', /closely match published text, like a textbook/],
     ['upstream', /couldn’t be read this time/],
   ] as const)('maps provider %s to 502 AI_ERROR', async (kind, message) => {
     const provider = new FakeProvider(() => {
@@ -186,6 +194,10 @@ describe('POST /api/process', () => {
     expect(res.status).toBe(502);
     expect(res.body.error.code).toBe('AI_ERROR');
     expect(res.body.error.message).toMatch(message);
+    expect(res.body.error.message).not.toMatch(/\bAI\b|Gemini/);
+    if (kind === 'recitation') {
+      expect(res.body.error.message).not.toMatch(/declined|different pages/);
+    }
     expect(JSON.stringify(res.body)).not.toContain('12345');
   });
 
@@ -231,6 +243,95 @@ describe('POST /api/process', () => {
     expect(second.status).toBe(429);
     expect(second.body.error.code).toBe('QUOTA_EXCEEDED');
     expect(provider.calls).toHaveLength(1);
+  });
+
+  describe('a textbook page that Gemini stops with a finish reason', () => {
+    const TEXT = 'LEED: a rating system for green buildings\nBREEAM: a British rating system';
+    const setup = (finishReason: FinishReason, ocr: () => Promise<{ text: string; words: [] }>) => {
+      const models: string[] = [];
+      const gemini = (model: string) => ({
+        provider: new GeminiProvider({
+          apiKey: 'k',
+          model,
+          client: {
+            generateContent: async () => {
+              models.push(model);
+              const res = new GenerateContentResponse();
+              res.candidates = [{ finishReason }];
+              return res;
+            },
+          },
+        }),
+        remote: true,
+        family: 'gemini',
+      });
+      let ocrCalls = 0;
+      const local = new LocalReader(() => {
+        ocrCalls++;
+        return ocr();
+      });
+      const quota = new DailyQuota(10, () => NOW);
+      const app = createApp({
+        config: testConfig(),
+        logger: silentLogger,
+        now: () => NOW,
+        quota,
+        aiProvider: new FallbackProvider(
+          [gemini('main'), gemini('backup'), { provider: local, remote: false }],
+          { warn: () => {} },
+        ),
+      });
+      return { app, models, quota, ocrCalls: () => ocrCalls };
+    };
+
+    it('RECITATION → the local reader answers with its notice; one quota unit, one Gemini call', async () => {
+      const t = setup(FinishReason.RECITATION, async () => ({ text: TEXT, words: [] }));
+      const res = await request(t.app).post('/api/process').attach('files', png, 'image.png');
+      expect(res.status).toBe(200);
+      const data = StudyDataSchema.parse(res.body.data);
+      expect(data.pages[0]!.extractedText).toContain('LEED');
+      expect(data.warnings.map((w) => w.message)).toContain(LOCAL_NOTICE);
+      expect(LOCAL_NOTICE).not.toMatch(/\bAI\b/);
+      expect(t.models).toEqual(['main']);
+      expect(t.quota.remaining()).toBe(9);
+    });
+
+    it('RECITATION and the local reader fails → 502 that names the real reason', async () => {
+      const t = setup(FinishReason.RECITATION, async () => {
+        throw new Error('ocr broke');
+      });
+      const res = await request(t.app).post('/api/process').attach('files', png, 'image.png');
+      expect(res.status).toBe(502);
+      expect(res.body.error.message).toMatch(/closely match published text/);
+      expect(t.ocrCalls()).toBe(1);
+    });
+
+    it('SAFETY → stops at once with the declined message; no other reader sees the page', async () => {
+      const t = setup(FinishReason.SAFETY, async () => ({ text: TEXT, words: [] }));
+      const res = await request(t.app).post('/api/process').attach('files', png, 'image.png');
+      expect(res.status).toBe(502);
+      expect(res.body.error.message).toMatch(/declined their content/);
+      expect(t.models).toEqual(['main']);
+      expect(t.ocrCalls()).toBe(0);
+    });
+  });
+
+  it('a long chain of readers outlives the server-wide socket idle timeout', async () => {
+    const provider = new FakeProvider(async (input) => {
+      await new Promise((r) => setTimeout(r, 1_200));
+      return aiAnswer(input.pages.length);
+    });
+    const server = createServer(appWith(provider).app);
+    server.setTimeout(400);
+    await new Promise<void>((r) => server.listen(0, r));
+    try {
+      const res = await request(server).post('/api/process').attach('files', png, 'a.png');
+      expect(res.status).toBe(200);
+    } finally {
+      server.close();
+    }
+    // Two slow remote readers plus the local one fit.
+    expect(processSocketTimeoutMs(testConfig())).toBe(300_000);
   });
 
   describe('no-AI fallback', () => {

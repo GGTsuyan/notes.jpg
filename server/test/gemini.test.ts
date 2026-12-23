@@ -119,6 +119,43 @@ describe('parseResponse', () => {
   });
 });
 
+describe('recitation vs safety', () => {
+  const caught = (res: GenerateContentResponse) => {
+    try {
+      parseResponse(res);
+    } catch (err) {
+      return err as AiProviderError;
+    }
+    throw new Error('expected a failure');
+  };
+
+  it('RECITATION (published text copied too closely) is its own kind, not a safety block', () => {
+    expect(caught(response('', FinishReason.RECITATION))).toMatchObject({
+      kind: 'recitation',
+      message: 'Response stopped: RECITATION',
+    });
+    // Partial text before the stop is never used.
+    expect(caught(response('{"a":1}', FinishReason.RECITATION)).kind).toBe('recitation');
+  });
+
+  it.each([
+    FinishReason.SAFETY,
+    FinishReason.BLOCKLIST,
+    FinishReason.PROHIBITED_CONTENT,
+    FinishReason.SPII,
+    FinishReason.IMAGE_SAFETY,
+    FinishReason.IMAGE_PROHIBITED_CONTENT,
+  ])('%s stays a safety block', (reason) => {
+    expect(caught(response('', reason)).kind).toBe('blocked');
+  });
+
+  it('a blocked prompt stays a safety block, whatever the finish reason says', () => {
+    const res = response('', FinishReason.RECITATION);
+    res.promptFeedback = { blockReason: 'SAFETY' as never };
+    expect(caught(res).kind).toBe('blocked');
+  });
+});
+
 describe('GeminiProvider (fake SDK client, no network)', () => {
   const make = (
     generateContent: (p: GenerateContentParameters) => Promise<GenerateContentResponse>,
@@ -268,6 +305,16 @@ describe('GeminiProvider retries (fake SDK client, no network, no real waiting)'
       return response('', FinishReason.SAFETY);
     });
     await expect(provider.extract(input)).rejects.toMatchObject({ kind: 'blocked' });
+    expect(calls).toBe(1);
+  });
+
+  it('does not retry a recitation stop on the same model', async () => {
+    let calls = 0;
+    const provider = make(async () => {
+      calls++;
+      return response('', FinishReason.RECITATION);
+    });
+    await expect(provider.extract(input)).rejects.toMatchObject({ kind: 'recitation' });
     expect(calls).toBe(1);
   });
 

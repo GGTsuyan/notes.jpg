@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 import type { Config } from '../config.js';
 import { HttpError } from '../errors.js';
+import { processSocketTimeoutMs } from '../http.js';
 import type { Logger } from '../middleware/errors.js';
 import {
   ConcurrencyGate,
@@ -60,6 +61,12 @@ function aiFailureToHttp(err: AiProviderError): HttpError {
         502,
         'AI_ERROR',
         'These pages couldn’t be read because the reader declined their content. Try different pages.',
+      );
+    case 'recitation':
+      return new HttpError(
+        502,
+        'AI_ERROR',
+        'The reader stopped because these pages closely match published text, like a textbook, and they couldn’t be read another way. Try again, or upload fewer pages at a time.',
       );
     case 'too_long':
       return new HttpError(
@@ -159,6 +166,9 @@ export function processRouter(deps: ProcessRouteDeps): Router {
     async (req, res) => {
       const files = (Array.isArray(req.files) ? req.files : []) as UploadedFile[];
       const prepared = await prepareUpload(files);
+      // The upload is in; nothing is sent until a reader answers, and several may take a turn.
+      // Node goes back to the server-wide idle timeout for the next request on this connection.
+      res.setTimeout(processSocketTimeoutMs(config));
 
       // Abort the upstream call if the client cancels (closes the connection) mid-request.
       const controller = new AbortController();

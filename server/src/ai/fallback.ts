@@ -9,6 +9,14 @@ export interface FallbackLogger {
   warn(message: string): void;
 }
 
+export interface ChainLink {
+  provider: AiProvider;
+  /** Calls a service over the network (skipped after a timeout). */
+  remote: boolean;
+  /** Links with the same family share a vendor's recitation check (skipped after a recitation stop). */
+  family?: string;
+}
+
 /**
  * Tries providers in order and returns the first answer. Same output shape as any provider, so the
  * result still goes through normalize + StudyData validation.
@@ -16,13 +24,16 @@ export interface FallbackLogger {
  * - `aborted` (client left) and `blocked` (safety) stop the chain.
  * - `timeout` skips the remaining providers marked `remote` and goes to the first local one, so
  *   the request does not stack several long waits.
+ * - `recitation` (the output matched published text) skips the remaining providers of the same
+ *   `family`, which apply the same check, and goes on to the next different reader (D96). If nobody
+ *   answers after that, this is the failure reported, not the last reader's own.
  * - Every other failure moves on to the next provider.
  */
 export class FallbackProvider implements AiProvider {
   readonly name: string;
 
   constructor(
-    private readonly providers: readonly { provider: AiProvider; remote: boolean }[],
+    private readonly providers: readonly ChainLink[],
     private readonly logger: FallbackLogger = console,
   ) {
     if (providers.length === 0) throw new Error('FallbackProvider needs at least one provider');
@@ -32,8 +43,11 @@ export class FallbackProvider implements AiProvider {
   async extract(input: ExtractionInput, options: ExtractOptions = {}): Promise<unknown> {
     let skipRemote = false;
     let last: AiProviderError | undefined;
-    for (const [i, { provider, remote }] of this.providers.entries()) {
+    let recitation: AiProviderError | undefined;
+    const recitedFamilies = new Set<string>();
+    for (const [i, { provider, remote, family }] of this.providers.entries()) {
       if (skipRemote && remote) continue;
+      if (family !== undefined && recitedFamilies.has(family)) continue;
       try {
         const result = await provider.extract(input, options);
         if (i > 0) this.logger.warn(`[process] answered by ${provider.name}`);
@@ -48,6 +62,10 @@ export class FallbackProvider implements AiProvider {
         if (options.signal?.aborted) throw new AiProviderError('aborted', 'Client disconnected');
         last = err;
         if (err.kind === 'timeout') skipRemote = true;
+        if (err.kind === 'recitation') {
+          recitation ??= err;
+          if (family !== undefined) recitedFamilies.add(family);
+        }
         if (i < this.providers.length - 1) {
           this.logger.warn(
             `[process] ${provider.name} failed (${err.kind}): ${err.message} → next`,
@@ -55,6 +73,9 @@ export class FallbackProvider implements AiProvider {
         }
       }
     }
-    throw last ?? new AiProviderError('upstream', 'no provider answered');
+    if (recitation && last !== recitation) {
+      this.logger.warn(`[process] last reader failed (${last?.kind}): ${last?.message}`);
+    }
+    throw recitation ?? last ?? new AiProviderError('upstream', 'no provider answered');
   }
 }

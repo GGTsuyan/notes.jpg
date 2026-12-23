@@ -24,6 +24,11 @@ export type AiFailureKind =
   | 'timeout'
   /** Blocked by safety filters (prompt or response). */
   | 'blocked'
+  /**
+   * The model stopped because its output matched published text too closely (a printed textbook
+   * page copied word for word). Not a safety block: another reader may read the page (D96).
+   */
+  | 'recitation'
   /** Output hit the token limit (JSON truncated). */
   | 'too_long'
   /** Response was not parseable JSON. */

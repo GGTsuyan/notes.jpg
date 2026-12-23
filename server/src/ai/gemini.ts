@@ -74,9 +74,9 @@ function jitteredSleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+/** Genuine safety blocks. RECITATION is not one of them: see `parseResponse` (D96). */
 const BLOCKING_FINISH_REASONS = new Set<string>([
   FinishReason.SAFETY,
-  FinishReason.RECITATION,
   FinishReason.BLOCKLIST,
   FinishReason.PROHIBITED_CONTENT,
   FinishReason.SPII,
@@ -200,6 +200,9 @@ export function parseResponse(response: GenerateContentResponse): unknown {
   const finish = candidate?.finishReason;
   if (finish && BLOCKING_FINISH_REASONS.has(finish)) {
     throw new AiProviderError('blocked', `Response blocked: ${finish}`);
+  }
+  if (finish === FinishReason.RECITATION) {
+    throw new AiProviderError('recitation', `Response stopped: ${finish}`);
   }
   if (finish === FinishReason.MAX_TOKENS) {
     throw new AiProviderError('too_long', 'Response hit maxOutputTokens');

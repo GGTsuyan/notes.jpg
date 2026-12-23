@@ -110,4 +110,83 @@ describe('FallbackProvider', () => {
     );
     await expect(p.extract(input)).rejects.toMatchObject({ kind: 'upstream' });
   });
+
+  describe('recitation stop (published text)', () => {
+    type Stub = ReturnType<typeof stub>;
+    const chain = (g1: Stub, g2: Stub, g3: Stub, cloudflare: Stub, local: Stub | null) => {
+      const warnings: string[] = [];
+      const provider = new FallbackProvider(
+        [
+          { provider: g1.provider, remote: true, family: 'gemini' },
+          { provider: g2.provider, remote: true, family: 'gemini' },
+          { provider: g3.provider, remote: true, family: 'gemini' },
+          { provider: cloudflare.provider, remote: true },
+          ...(local ? [{ provider: local.provider, remote: false }] : []),
+        ],
+        { warn: (m) => warnings.push(m) },
+      );
+      return { provider, warnings };
+    };
+    const called = (...stubs: Stub[]) => stubs.flatMap((s) => s.calls);
+
+    it('skips the other Gemini models and asks Cloudflare next', async () => {
+      const g1 = stub('g1', fail('recitation'));
+      const g2 = stub('g2', () => 'G2');
+      const g3 = stub('g3', () => 'G3');
+      const cf = stub('cf', () => 'CF');
+      const local = stub('local', () => 'LOCAL');
+      const { provider } = chain(g1, g2, g3, cf, local);
+      await expect(provider.extract(input)).resolves.toBe('CF');
+      expect(called(g1, g2, g3, cf, local)).toEqual(['g1', 'cf']);
+    });
+
+    it('also from a backup Gemini model, after the first one was busy', async () => {
+      const g1 = stub('g1', fail('busy'));
+      const g2 = stub('g2', fail('recitation'));
+      const g3 = stub('g3', () => 'G3');
+      const cf = stub('cf', () => 'CF');
+      const { provider } = chain(g1, g2, g3, cf, null);
+      await expect(provider.extract(input)).resolves.toBe('CF');
+      expect(called(g1, g2, g3, cf)).toEqual(['g1', 'g2', 'cf']);
+    });
+
+    it.each(['quota', 'timeout', 'busy', 'upstream', 'too_long', 'bad_output'] as const)(
+      'ends with the local reader when Cloudflare fails too (%s)',
+      async (kind) => {
+        const unused = stub('g', () => 'G');
+        const cf = stub('cf', fail(kind));
+        const local = stub('local', () => 'LOCAL');
+        const { provider } = chain(stub('g1', fail('recitation')), unused, unused, cf, local);
+        await expect(provider.extract(input)).resolves.toBe('LOCAL');
+        expect(called(unused, cf, local)).toEqual(['cf', 'local']);
+      },
+    );
+
+    it('when nobody answers it reports the recitation stop and logs the last failure', async () => {
+      const unused = stub('g', () => 'G');
+      const { provider, warnings } = chain(
+        stub('g1', fail('recitation')),
+        unused,
+        unused,
+        stub('cf', fail('quota')),
+        stub('local', fail('upstream')),
+      );
+      await expect(provider.extract(input)).rejects.toMatchObject({ kind: 'recitation' });
+      expect(warnings.at(-1)).toContain('upstream failure');
+    });
+
+    it.each(['blocked', 'aborted'] as const)('a later %s still stops the chain', async (kind) => {
+      const unused = stub('g', () => 'G');
+      const local = stub('local', () => 'LOCAL');
+      const { provider } = chain(
+        stub('g1', fail('recitation')),
+        unused,
+        unused,
+        stub('cf', fail(kind)),
+        local,
+      );
+      await expect(provider.extract(input)).rejects.toMatchObject({ kind });
+      expect(local.calls).toEqual([]);
+    });
+  });
 });

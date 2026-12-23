@@ -1,6 +1,6 @@
 import express, { type Express } from 'express';
 import { CloudflareProvider } from './ai/cloudflare.js';
-import { FallbackProvider } from './ai/fallback.js';
+import { FallbackProvider, type ChainLink } from './ai/fallback.js';
 import { GeminiProvider } from './ai/gemini.js';
 import { LocalReader } from './ai/local/index.js';
 import type { AiProvider } from './ai/provider.js';
@@ -77,7 +77,6 @@ export function createExportRunner(config: Config): ExportRunner {
     : new InlineRunner();
 }
 
-type ChainLink = { provider: AiProvider; remote: boolean };
 const toProvider = (chain: ChainLink[], logger: { warn(message: string): void }) =>
   chain.length === 0
     ? null
@@ -114,6 +113,7 @@ export function createDefaultProvider(
     ? [model, ...fallbackModels].map((m) => ({
         provider: new GeminiProvider({ apiKey, model: m, timeoutMs }) as AiProvider,
         remote: true,
+        family: 'gemini',
       }))
     : [];
   if (cloudflare) chain.push({ provider: cloudflare, remote: true });
