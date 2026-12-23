@@ -30,7 +30,7 @@ interface Section {
   lines: string[];
 }
 
-const BULLET = /^\s*(?:[-*•▪◦·]|\d{1,2}[.)])\s+/;
+const BULLET = /^\s*(?:[-*•▪◦·)]|\d{1,2}[.)])\s*(?=\D)/;
 const stripBullet = (l: string) => l.replace(BULLET, '').trim();
 
 /** "Name: …" and the like at the top of school paper: not something to study. */
@@ -39,11 +39,20 @@ const PAPER_LABEL =
 /** "Chapter 2: Plants", "Lesson: Cells": a title, although it looks like "term: definition". */
 const TITLE_LABEL =
   /^(?:(?:chapter|lesson|unit|module|topic|part|week|quarter|lecture|aralin|yunit|kabanata)\s*(?:\d+|[IVX]+)|topic|lesson|title|aralin|paksa)\s*[:–—-]\s*\S/i;
+/** "Check pupils are equal" tells what to do; it does not explain a term. */
+const INSTRUCTION =
+  /^(?:check|ensure|assess|test|make|use|keep|find|determine|inspect|see|show|know|knowing)\b/i;
 /** Labels that introduce a remark, not a term. */
 const REMARK =
   /^(?:note|notes|remember|reminder|tip|important|examples?|homework|assignment|answer|question)$/i;
 /** "term: definition", also with = or a dash. Not the colon of 10:30 or https://. */
-const EXPLICIT = /^([^:=\n]{2,50}?)\s*(?::(?![\d/])|=|—|–|\s-\s|\t)\s*(\S.*)$/;
+const EXPLICIT = /^([^:=\n]{2,50}?)\s*(?::(?![\d/])|=|—|–|→|\s?-\s|\t)\s*(\S.*)$/;
+/** "Inspection →" with the explanation on the line below. */
+const POINTS_BELOW = /^[^→:=]{2,40}→$/;
+/** Signs of a formula or a sum: study items are made from words. */
+const mostlyWords = (s: string, isSum = false) =>
+  (!isSum && !/[=∑∂√∆Δσπ×+^]/.test(s)) ||
+  (s.match(/\p{L}/gu)?.length ?? 0) >= 0.7 * s.replace(/\s/g, '').length;
 
 function isHeading(line: string): boolean {
   const t = line.trim();
@@ -56,7 +65,9 @@ function isHeading(line: string): boolean {
   const words = t.split(/\s+/);
   return (
     words.length <= 6 &&
-    words.every((w) => /^[A-Z0-9(]/.test(w) || /^(of|and|the|in|to|a|ng|sa|at|ang)$/i.test(w)) &&
+    words.every(
+      (w) => /^(?:[A-Z0-9(]|[&+→/-]$)/.test(w) || /^(of|and|the|in|to|a|ng|sa|at|ang)$/i.test(w),
+    ) &&
     !/\b(is|are|ay|means)\b/i.test(t)
   );
 }
@@ -78,9 +89,22 @@ export function findDefinition(line: string): { term: string; definition: string
     if (!m) continue;
     const term = m[1]!.trim().replace(/^(the|a|an|ang)\s+/i, '');
     const definition = m[2]!.trim();
+    if (re === IMPLICIT && (term.split(/\s+/).length > 4 || INSTRUCTION.test(term))) continue;
     if (term.split(/\s+/).length > 5 || term.length < 2 || REMARK.test(term)) continue;
     if (!/\p{L}{2}/u.test(term) || !/\p{L}/u.test(definition) || definition.length < 3) continue;
-    if (/^(it|this|that|there|these|those|they|he|she|we|i)\b/i.test(term)) continue;
+
+    if (
+      !mostlyWords(term) ||
+      !mostlyWords(definition, t.includes('=')) ||
+      /\[unclear\]|^[^(]*\)|\([^)]*$/.test(term)
+    )
+      continue;
+    if (
+      /^(who|what|when|where|which|why|how|do|does|did|it|this|that|there|these|those|they|he|she|we|i)\b/i.test(
+        term,
+      )
+    )
+      continue;
     return { term: term[0]!.toUpperCase() + term.slice(1), definition };
   }
   return null;
@@ -100,6 +124,16 @@ export function joinWrapped(lines: readonly string[]): string[] {
   let open = false; // the last entry of `out` may continue on the next line
   lines.forEach((raw, i) => {
     const line = raw.trim();
+    if (
+      line &&
+      POINTS_BELOW.test(out.at(-1) ?? '') &&
+      !POINTS_BELOW.test(line) &&
+      !BULLET.test(line)
+    ) {
+      out.push(`${out.pop()!} ${line}`);
+      open = false;
+      return;
+    }
     const previous = lines[i - 1]?.trim() ?? '';
     if (open && /^\p{Ll}/u.test(line) && !EXPLICIT.test(line)) {
       const around = lines.slice(Math.max(0, i - 6), i + 6).map((l) => l.trim().length);
@@ -124,6 +158,23 @@ export function joinWrapped(lines: readonly string[]): string[] {
   return out;
 }
 
+/** Rows needed before cells next to each other are taken for a table, not for a drawing's labels. */
+const MIN_TABLE_ROWS = 3;
+
+/** Keeps the gaps between cells only in tables. */
+export function tableRowsOnly(lines: readonly string[]): string[] {
+  const out = [...lines];
+  let start = 0;
+  for (let i = 0; i <= lines.length; i++) {
+    if (lines[i]?.includes(CELL_GAP)) continue;
+    if (i - start < MIN_TABLE_ROWS) {
+      for (let k = start; k < i; k++) out[k] = lines[k]!.replaceAll(CELL_GAP, '   ');
+    }
+    start = i + 1;
+  }
+  return out;
+}
+
 function sectionsOf(lines: string[], fallbackTitle: string): Section[] {
   const out: Section[] = [];
   let cur: Section | null = null;
@@ -131,7 +182,7 @@ function sectionsOf(lines: string[], fallbackTitle: string): Section[] {
     const line = raw.trim();
     if (!line) continue;
     if (isHeading(line)) {
-      cur = { title: line.replace(/:$/, '').trim(), lines: [] };
+      cur = { title: line.replace(/\s*[:→]$/, ''), lines: [] };
       out.push(cur);
     } else {
       if (!cur) {
@@ -165,10 +216,15 @@ export function buildLocalExtraction({
   notice = LOCAL_NOTICE,
 }: LocalInput): unknown {
   const allLines = pages
-    .flatMap((p) => joinWrapped(p.text.split('\n')))
+    .flatMap((p) => joinWrapped(tableRowsOnly(p.text.split('\n'))))
     .filter((l) => !PAPER_LABEL.test(l));
-  const firstHeading = allLines.map((l) => l.trim()).find((l) => isHeading(l));
-  const title = short((firstHeading ?? fallbackTitle).replace(/:$/, ''), 120) || 'Notes';
+  // Further down, it is the title of a part, not of the page.
+  const firstHeading = allLines
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(0, 5)
+    .find((l) => isHeading(l));
+  const title = short((firstHeading ?? fallbackTitle).replace(/\s*[:→]$/, ''), 120) || 'Notes';
 
   const sections = sectionsOf(allLines, title);
   const topics = sections.slice(0, 12).map((s, i) => {

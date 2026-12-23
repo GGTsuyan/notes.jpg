@@ -38,6 +38,8 @@ export interface OcrWord {
 export interface OcrResult {
   text: string;
   words: OcrWord[];
+  /** Words below this confidence become [unclear] (default: Tesseract's scale). */
+  unclearBelow?: number;
 }
 export interface OcrOptions {
   signal?: AbortSignal;
@@ -135,6 +137,9 @@ export const tesseractOcr: OcrFn = async (image, options) => {
   }
 };
 
+/** With a larger share of doubtful words, a page asks to be checked. */
+const MAX_DOUBTFUL = 0.03;
+
 /** How far ahead a word is looked for, so a stray match can't skip a large part of the page. */
 const WORD_SEARCH_CHARS = 200;
 
@@ -146,6 +151,8 @@ export function gradeOcr(
   const words = result.words.filter((w) => w.text.trim());
   if (words.length === 0) return { text, confidence: text ? 'low' : 'low', unclearSegments: [] };
   const mean = words.reduce((n, w) => n + w.confidence, 0) / words.length;
+  const doubtful = words.filter((w) => w.confidence < UNCLEAR_BELOW).length / words.length;
+  const { unclearBelow = UNCLEAR_BELOW } = result;
   const unclear: string[] = [];
   let marked = text;
   // Words come in reading order, so each is looked for after the one before: "is" must not be
@@ -156,7 +163,7 @@ export function gradeOcr(
     const idx = marked.indexOf(word, from);
     if (idx < 0 || idx - from > WORD_SEARCH_CHARS) continue;
     from = idx + word.length;
-    if (w.confidence >= UNCLEAR_BELOW || !/\w/.test(word)) continue;
+    if (w.confidence >= unclearBelow || !/\w/.test(word)) continue;
     const before = marked.slice(Math.max(0, idx - 15), idx);
     unclear.push(`${before}[unclear]`.trim());
     marked = `${marked.slice(0, idx)}[unclear]${marked.slice(from)}`;
@@ -164,7 +171,7 @@ export function gradeOcr(
   }
   return {
     text: marked,
-    confidence: mean >= 80 ? 'high' : mean >= 55 ? 'medium' : 'low',
+    confidence: mean >= 80 && doubtful <= MAX_DOUBTFUL ? 'high' : mean >= 55 ? 'medium' : 'low',
     unclearSegments: unclear.slice(0, 20),
   };
 }

@@ -59,6 +59,31 @@ describe('study rules', () => {
     expect(joinWrapped(defs)).toEqual(defs);
   });
 
+  it('takes an arrow, and the line below it, for an explanation', () => {
+    const s = study('Percussion →\nTap to hear the sound\nPalpation → feel the skin');
+    expect(s.definitions).toMatchObject([
+      { term: 'Percussion', definition: 'Tap to hear the sound' },
+      { term: 'Palpation', definition: 'feel the skin' },
+    ]);
+  });
+
+  it('makes no definitions from formulas, instructions, questions or drawing labels', () => {
+    const lines = [
+      'Fmax = 2387.6 N',
+      'made of brass (E = 105 GPa) and light',
+      'Check pupils are equal and round',
+      'Who is the first president of the club',
+      'Skin\tepidermis',
+    ];
+    expect(study(lines.join('\n')).definitions).toEqual([]);
+  });
+
+  it('reads the rows of a table as definitions', () => {
+    const s = study('Nucleus\tcontrols the cell\nRibosome\tmakes proteins\nVacuole\tstores water');
+    expect(s.definitions.map((d) => d.term)).toEqual(['Nucleus', 'Ribosome', 'Vacuole']);
+    expect(s.pages[0]!.extractedText).not.toContain('\t');
+  });
+
   it('joins a word split at the end of a line', () => {
     expect(joinWrapped(['Plants make food by photosyn-', 'thesis in the leaves'])).toEqual([
       'Plants make food by photosynthesis in the leaves',
@@ -102,6 +127,18 @@ it('marks the unclear word itself, not the same letters inside an earlier word',
     confidence: text === 'is' ? 20 : 95,
   }));
   expect(gradeOcr({ text: 'This cat is a pet', words }).text).toBe('This cat [unclear] a pet');
+});
+
+it('shows doubtful words of the main engine, and asks to check the page', () => {
+  const text = 'Keep the patient in a comfortable roqm';
+  const words = text.split(' ').map((word) => ({
+    text: word,
+    confidence: word === 'comfortable' ? 46 : word === 'roqm' ? 20 : 95,
+  }));
+  expect(gradeOcr({ text, words, unclearBelow: 35 })).toMatchObject({
+    text: 'Keep the patient in a comfortable [unclear]',
+    confidence: 'medium',
+  });
 });
 
 describe('LocalReader under trouble', () => {

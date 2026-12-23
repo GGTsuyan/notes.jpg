@@ -7,6 +7,26 @@ import type { OcrFn, OcrResult, OcrWord } from './read.js';
 /** Running from TypeScript sources (tsx / vitest) rather than the compiled dist? */
 const FROM_SOURCE = import.meta.url.endsWith('.ts');
 
+/**
+ * On real handwriting nearly every word below 55 was right or one letter off, so it helps more to
+ * show it than to hide it. Below this, words are guesses.
+ */
+const UNCLEAR_BELOW = 35;
+
+const CJK = /[\u2e80-\u9fff\uac00-\ud7af]/;
+
+/** On a page in Latin letters, a few Chinese characters are drawings and arrows read as text. */
+export function withoutStrayMarks(lines: readonly PlacedLine[]): PlacedLine[] {
+  const letters = lines.flatMap((l) => l.words.map((w) => w.text)).join('');
+  const cjk = [...letters].filter((c) => CJK.test(c)).length;
+  const latin = cjk < 0.1 * letters.length;
+  return lines.flatMap((line) => {
+    const words = line.words.filter((w) => !latin || !CJK.test(w.text));
+    // A lone bracket or dash is a piece of a drawing too.
+    return words.some((w) => /[\p{L}\p{N}→]/u.test(w.text)) ? [{ ...line, words }] : [];
+  });
+}
+
 /** The page straightened: the tilt most of its text has is taken out of the positions. */
 function straighten(lines: readonly PlacedLine[]) {
   const angles = lines.map((l) => l.box.angle).sort((a, b) => a - b);
@@ -31,7 +51,7 @@ function straighten(lines: readonly PlacedLine[]) {
 /** The lines the engine found, as text in reading order. */
 export function toText(lines: readonly PlacedLine[]): OcrResult {
   const words: OcrWord[] = [];
-  const text = readingOrder(straighten(lines)).map(({ parts }) =>
+  const text = readingOrder(straighten(withoutStrayMarks(lines))).map(({ parts }) =>
     parts
       .map(({ line, gap }) => {
         words.push(...line.words);
@@ -39,7 +59,7 @@ export function toText(lines: readonly PlacedLine[]): OcrResult {
       })
       .join(''),
   );
-  return { text: text.join('\n'), words };
+  return { text: text.join('\n'), words, unclearBelow: UNCLEAR_BELOW };
 }
 
 const SCRIPT = fileURLToPath(

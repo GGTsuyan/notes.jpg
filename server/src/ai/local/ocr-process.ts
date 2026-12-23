@@ -31,7 +31,7 @@ export type OcrResponse =
   { id: number; ok: true; lines: PlacedLine[] } | { id: number; ok: false; message: string };
 
 /** Longest side given to the detector: enough for a dense page, and it bounds the memory. */
-const DETECT_EDGE = Number(process.env.OCR_DETECT_EDGE ?? 960);
+const DETECT_EDGE = 1120;
 /** Lines the reader is this unsure of are stains and drawings. */
 const MIN_LINE_CONFIDENCE = 50;
 
