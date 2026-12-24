@@ -131,6 +131,31 @@ describe('DOCX', () => {
     expect(files.get('docProps/core.xml')).toContain(data.title);
   });
 
+  it('uses named Word styles, hairline tables and a footer with title and page number', async () => {
+    const data = sample();
+    const { entries } = readZip(await renderDocx(data));
+    const file = (name: string) => entries.find((e) => e.name === name)!.data.toString('utf8');
+    const styles = file('word/styles.xml');
+    const doc = file('word/document.xml');
+    // Every style a paragraph uses is defined, and no text falls back to Word's default blue.
+    const defined = new Set([...styles.matchAll(/w:styleId="([^"]+)"/g)].map((m) => m[1]));
+    const used = new Set([...doc.matchAll(/<w:pStyle w:val="([^"]+)"/g)].map((m) => m[1]!));
+    for (const id of ['Title', 'Subtitle', 'Heading1', 'Heading2', 'Heading3', 'NotesQuestion'])
+      expect(used.has(id), id).toBe(true);
+    for (const id of used) expect(defined.has(id), id).toBe(true);
+    for (const id of ['Title', 'Heading1', 'Heading2', 'Heading3'])
+      expect(new RegExp(`w:styleId="${id}".*?</w:style>`).exec(styles)![0]).toContain('"171717"');
+    // Tables: header rows repeat, no vertical lines, no fills.
+    expect(doc.match(/<w:tblHeader\/>/g)).toHaveLength(2);
+    expect(doc).toContain('<w:insideV w:val="none"');
+    expect(doc).not.toMatch(/<w:tcPr>(?:(?!<\/w:tcPr>).)*<w:shd/);
+    // A question stays with its choices.
+    expect(/w:styleId="NotesQuestion".*?<\/w:style>/.exec(styles)![0]).toContain('<w:keepNext/>');
+    const footer = file(entries.find((e) => /^word\/footer\d+\.xml$/.test(e.name))!.name);
+    expect(footer).toContain(data.title);
+    expect(footer).toMatch(/PAGE.*NUMPAGES/);
+  });
+
   it('keeps Filipino/emoji and strips XML-illegal characters', async () => {
     const data = international();
     const { entries } = readZip(await renderDocx(data));

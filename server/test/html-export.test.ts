@@ -83,6 +83,7 @@ describe('renderStudyHtml', () => {
     expect(csp).toContain("default-src 'none'");
     expect(csp).toContain("connect-src 'none'");
     expect(csp).toContain('img-src data:');
+    expect(csp).toContain('; font-src data:;'); // only the embedded typeface (D106)
     expect(csp).not.toContain('unsafe-inline');
     expect(csp).not.toContain('unsafe-eval');
     // No placeholders left behind.
@@ -150,7 +151,11 @@ describe('renderStudyHtml', () => {
     const html = full.replace(/id="notesjpg-data">[\s\S]*?<\/script>/, '');
     expect(html).not.toMatch(/\/\/[a-z0-9.-]+\.[a-z]{2,}/i); // protocol-relative URLs
     expect(html).not.toMatch(/\s(src|href|action|poster|srcset)=/i);
-    expect(html).not.toMatch(/@import|url\(/i);
+    expect(html).not.toMatch(/@import/i);
+    // The only url()s are the two embedded woff2 files.
+    const urls = [...html.matchAll(/url\(([^)]{0,30})/g)].map((m) => m[1]);
+    expect(urls).toHaveLength(2);
+    for (const url of urls) expect(url).toMatch(/^data:font\/woff2;base64,d09GMg/); // "wOF2"
     expect(html).not.toMatch(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/);
   });
 

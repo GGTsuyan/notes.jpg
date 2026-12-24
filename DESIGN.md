@@ -103,6 +103,21 @@ Upload area states: default, hover (border darkens, icon deepens), drag-over (in
 "Drop to add your notes"), error (inline notice under the area), selected (Preview thumbnails with name/type/size),
 uploading (indeterminate bar, Cancel), error with retry.
 
+## Exports
+
+All four files share one look with the app (D106). Colours: `server/src/exports/theme.ts` (PDF, Word, picture) and the
+variables in `html-template/styles.css`; keep both equal to `index.css`. Every file starts with the `notes.jpg`
+wordmark, the title, the subject and one line of counts; section headings are sentence case over a `line-strong` rule,
+rows are divided by `line` hairlines, reading notes sit in a soft full box.
+
+- **HTML guide**: 768px column, embedded Schibsted Grotesk, light and dark. 44px buttons; four tabs fit at 320px
+  (their counts show from 641px). Right answers in ink, wrong ones in the error red, always with a label.
+- **PDF**: A4, Schibsted with Inter and Noto Sans Math as fallbacks. Numbers hang in their own column; definitions and
+  flashcards are two-column rows that never split; the Question/Answer header repeats on each page.
+- **Word**: Calibri, built only from named styles (Title, Subtitle, Heading 1 to 3, "Notes ..."), tables with
+  horizontal hairlines and a repeated header row.
+- **Picture (.jpg)**: 1200x1500 study sheet: title (up to 3 lines), topics, key terms, counts, how to rename.
+
 ## Responsive behaviour
 
 Mobile-first; verified at 375, 390, 430, 768, 1024, 1280, 1366 and 1440 with no horizontal overflow.

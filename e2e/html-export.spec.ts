@@ -138,6 +138,13 @@ for (const mode of MODES) {
       await expect(page.locator('.glossary-row')).toHaveCount(sample.definitions.length);
       await expect(page.locator('details.source')).toHaveCount(sample.pages.length);
       await expectNoHorizontalOverflow(page);
+      // The embedded typeface is really used, and the four tabs fit without scrolling.
+      expect(
+        await page.evaluate(() => [...document.fonts].some((f) => f.status === 'loaded')),
+      ).toBe(true);
+      expect(
+        await page.locator('.tablist').evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(0);
       await guideScreenshot(page, { path: shot(project, `${mode.name}-summary`), fullPage: true });
       const firstSource = page.locator('details.source').first();
       await firstSource.locator('summary').click();
@@ -307,11 +314,12 @@ for (const mode of MODES) {
       await expect(head).toContainText(`Question 1 of ${q.length}`);
       await expect(page.locator('.verdict')).toHaveCount(0);
       await tab(page, /Flashcards/).click();
-      await expect(counts).toHaveText(`0 known · 0 to review · ${total} not marked`);
+      await expect(counts).toHaveText(`${total} not marked`);
       await page.reload();
       await expect(tab(page, /Flashcards/)).toHaveAttribute('aria-selected', 'true');
-      await expect(counts).toHaveText(`0 known · 0 to review · ${total} not marked`);
-      await expect(page.locator('.footer')).toContainText('Made with notes.jpg · schema v1');
+      await expect(counts).toHaveText(`${total} not marked`);
+      await expect(page.locator('.footer')).toContainText('Made with notes.jpg');
+      await expect(page.locator('.footer')).not.toContainText('schema');
 
       // ---- Nothing went to the network, nothing errored, nothing was blocked.
       expect(guide.requests.every((u) => u === guide.url)).toBe(true);
@@ -323,7 +331,7 @@ for (const mode of MODES) {
     test('hostile text is shown as text and never executed', async ({ page }, info) => {
       const guide = await openGuide(page, mode.file.replace('study', 'hostile'));
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${XSS} Tala <!-- --> 🧬`);
-      await expect(page.locator('.eyebrow').first()).toContainText('<img src=x onerror=');
+      await expect(page.locator('.subject')).toContainText('<img src=x onerror=');
       await expect(page.locator('#panel-summary h3').first()).toHaveText(
         '<svg onload="window.__pwned=3">Ang selula',
       );

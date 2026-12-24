@@ -502,7 +502,7 @@
   if (!isNaN(updated.getTime())) {
     try {
       metaParts.push(
-        'Updated ' +
+        'Updated\u00a0' +
           updated
             .toLocaleDateString(undefined, {
               year: 'numeric',
@@ -517,8 +517,9 @@
   }
 
   var masthead = el('header', { className: 'masthead' }, [
-    subject ? el('p', { className: 'eyebrow', text: subject }) : null,
+    el('p', { className: 'brand', text: 'notes.jpg' }),
     el('h1', { text: title }),
+    subject ? el('p', { className: 'subject', text: subject }) : null,
     metaParts.length ? el('p', { className: 'meta', text: metaParts.join(' · ') }) : null,
   ]);
 
@@ -673,7 +674,7 @@
     var topicsSection = el(
       'section',
       { className: 'section', attrs: { 'aria-labelledby': 'h-topics' } },
-      [el('h2', { className: 'section-label', text: 'Topics', attrs: { id: 'h-topics' } })],
+      [el('h2', { className: 'section-title', text: 'Topics', attrs: { id: 'h-topics' } })],
     );
     if (!topics.length)
       topicsSection.appendChild(el('p', { className: 'empty', text: 'No topics in these notes.' }));
@@ -724,7 +725,7 @@
       });
       panel.appendChild(
         el('section', { className: 'section', attrs: { 'aria-labelledby': 'h-glossary' } }, [
-          el('h2', { className: 'section-label', text: 'Glossary', attrs: { id: 'h-glossary' } }),
+          el('h2', { className: 'section-title', text: 'Glossary', attrs: { id: 'h-glossary' } }),
           dl,
         ]),
       );
@@ -739,7 +740,7 @@
         { className: 'section', attrs: { 'aria-labelledby': 'h-sources' } },
         [
           el('h2', {
-            className: 'section-label',
+            className: 'section-title',
             text: 'Original notes',
             attrs: { id: 'h-sources' },
           }),
@@ -1080,13 +1081,14 @@
       else if (progress.marks[c.id] === 'review') review++;
     });
     var fresh = cards.length - known - review;
-    clear(e.counts);
-    append(e.counts, [
-      el('span', { className: 'known', text: known + ' known' }),
-      ' · ',
-      el('span', { className: 'review', text: review + ' to review' }),
-      ' · ' + fresh + ' not marked',
-    ]);
+    // Only what there is to say: no "0 known · 0 to review".
+    e.counts.textContent = [
+      known ? known + ' known' : '',
+      review ? review + ' to review' : '',
+      fresh ? fresh + ' not marked' : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
     e.meterKnown.style.width = (known / cards.length) * 100 + '%';
     e.meterReview.style.width = (review / cards.length) * 100 + '%';
     e.reviewToggle.checked = progress.deck.reviewOnly;
@@ -1467,7 +1469,7 @@
 
     append(body, [
       el('p', {
-        className: 'eyebrow',
+        className: 'result-label',
         text: state.missedRound ? 'Missed questions · result' : 'Result',
       }),
       scoreEl,
@@ -1475,7 +1477,7 @@
       actions,
       missed.length
         ? el('section', { className: 'missed', attrs: { 'aria-labelledby': 'h-missed' } }, [
-            el('h3', { className: 'section-label', text: 'To go over', attrs: { id: 'h-missed' } }),
+            el('h3', { className: 'section-title', text: 'To go over', attrs: { id: 'h-missed' } }),
             el(
               'ol',
               null,
@@ -1487,15 +1489,15 @@
                   el('p', { className: 'missed-a' }, [
                     yours === undefined
                       ? el('span', { className: 'bad', text: 'Not answered' })
-                      : el('span', {
-                          className: 'bad',
-                          text: 'Your answer: ' + str(q.choices[yours]),
-                        }),
+                      : el('span', { className: 'bad' }, [
+                          'Your answer: ',
+                          el('span', { rich: str(q.choices[yours]) }),
+                        ]),
                     ' · ',
-                    el('span', {
-                      className: 'good',
-                      text: 'Correct: ' + str(q.choices[q.answerIndex]),
-                    }),
+                    el('span', { className: 'good' }, [
+                      'Correct: ',
+                      el('span', { rich: str(q.choices[q.answerIndex]) }),
+                    ]),
                   ]),
                   str(q.explanation).trim()
                     ? el('p', { className: 'missed-a', rich: str(q.explanation) })
@@ -1718,7 +1720,7 @@
           y: node.y + 0.5,
           width: node.w - 1,
           height: node.h - 1,
-          rx: node.depth === 1 ? 8 : 6,
+          rx: 8,
         }),
       );
       var text = svg('text', { x: node.x + MM.padX, y: node.y + MM.padY });
@@ -1821,18 +1823,27 @@
     panel.appendChild(interactive);
     panel.appendChild(el('ul', { className: 'outline print-only' }, outlineList(tree)));
 
-    var measure = makeMeasurer(root);
-    var layout = layoutMindMap(tree, measure);
-    measure.done();
-    var svgEl = drawMindMapSvg(tree, layout);
-    svgEl.querySelector('title').textContent =
-      'Mind map of ' + tree.label + ' (' + plural(layout.nodes.length, 'idea', 'ideas') + ')';
-    canvas.appendChild(svgEl);
+    var layout;
+    var svgEl;
 
-    mindMapView.svg = svgEl;
+    /** Draws the map (again): node sizes come from the text's real width. */
+    function draw() {
+      var measure = makeMeasurer(root);
+      layout = layoutMindMap(tree, measure);
+      measure.done();
+      var fresh = drawMindMapSvg(tree, layout);
+      fresh.querySelector('title').textContent =
+        'Mind map of ' + tree.label + ' (' + plural(layout.nodes.length, 'idea', 'ideas') + ')';
+      if (svgEl) canvas.replaceChild(fresh, svgEl);
+      else canvas.appendChild(fresh);
+      svgEl = fresh;
+      mindMapView.svg = svgEl;
+      mindMapView.width = layout.width;
+      mindMapView.height = layout.height;
+    }
+    draw();
+
     mindMapView.canvas = canvas;
-    mindMapView.width = layout.width;
-    mindMapView.height = layout.height;
     mindMapView.scaleLabel = scaleLabel;
 
     function fitScale() {
@@ -1939,6 +1950,25 @@
       if (mindMapView.mode === 'map' && !mindMapView.userScaled) autoScale();
     };
     autoScale();
+
+    // The embedded typeface is decoded after this script has run: measure again with it.
+    if (doc.fonts && doc.fonts.load) {
+      var labels = layout.nodes
+        .map(function (node) {
+          return node.label;
+        })
+        .join(' ');
+      doc.fonts.load('500 14px "Schibsted Grotesk Variable"', labels).then(
+        function () {
+          draw();
+          if (mindMapView.userScaled) setScale(mindMapView.scale, false);
+          else autoScale();
+        },
+        function () {
+          // The font couldn't be decoded: the first drawing stays.
+        },
+      );
+    }
   }
 
   // ---------------------------------------------------------------- footer + reset
@@ -2006,9 +2036,7 @@
     return el('footer', { className: 'footer' }, [
       el('span', {
         text:
-          'Made with notes.jpg · schema v' +
-          str(data.schemaVersion || 1) +
-          (storage ? '' : ' · progress isn’t saved in this browser'),
+          'Made with notes.jpg' + (storage ? '' : ' · progress isn’t saved in this browser'),
       }),
       actions,
     ]);

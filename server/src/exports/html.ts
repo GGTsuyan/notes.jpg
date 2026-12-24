@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { EXPORT_SCHEMA_VERSION, type StudyData } from '@notes-jpg/shared';
 import { buildMathIndex } from './math.js';
 
@@ -9,7 +10,8 @@ import { buildMathIndex } from './math.js';
  * The page is a trusted template (`html-template/`: template.html, styles.css, app.js) with a
  * few values filled in at render time: the escaped title, the study data as an inert JSON
  * block and a Content-Security-Policy whose script/style hashes are computed from the exact
- * inline sources. Nothing in the output references the network.
+ * inline sources. Nothing in the output references the network: the typeface is embedded as
+ * `data:` (D106).
  *
  * Two layouts share the same head/body markup:
  * - standalone `.html`: `<!DOCTYPE html><html lang><head><meta charset>` + head + body + `</html>`
@@ -47,6 +49,29 @@ export const HTML_MATH_ID = 'notesjpg-math';
 
 const TEMPLATE_DIR = new URL('./html-template/', import.meta.url);
 
+const FONT_PACKAGE = '@fontsource-variable/schibsted-grotesk';
+
+/**
+ * The app's typeface as `@font-face` rules with the (Latin and Latin Extended, upright) woff2
+ * files inlined as base64 `data:` URLs, about 90 KB. Other scripts use the reader's own fonts.
+ */
+function embeddedFonts(): string {
+  const require = createRequire(import.meta.url);
+  const css = readFileSync(require.resolve(`${FONT_PACKAGE}/index.css`), 'utf8');
+  const rules = css.match(/@font-face \{[^}]*\}/g) ?? [];
+  const embedded = rules.map((rule) =>
+    rule
+      .replace(/url\(\.\/files\/([\w-]+\.woff2)\)/, (_match, file: string) => {
+        const font = readFileSync(require.resolve(`${FONT_PACKAGE}/files/${file}`));
+        return `url(data:font/woff2;base64,${font.toString('base64')})`;
+      })
+      .replace(/\s+/g, ' '),
+  );
+  if (embedded.length === 0 || embedded.some((r) => !r.includes('url(data:') || r.includes('./')))
+    throw new Error(`${FONT_PACKAGE}: unexpected index.css`);
+  return embedded.join('\n');
+}
+
 let cachedAssets: TemplateAssets | null = null;
 
 /**
@@ -59,7 +84,7 @@ export function loadTemplateAssets(): TemplateAssets {
     readFileSync(new URL(name, TEMPLATE_DIR), 'utf8').replace(/\r\n/g, '\n');
   const assets = {
     html: read('template.html').trim(),
-    css: read('styles.css').trim(),
+    css: read('styles.css').trim().replace('/*{{FONTS}}*/', embeddedFonts),
     js: read('app.js').trim(),
   };
   // The inline sources must not be able to end their own element or a comment early.
@@ -104,14 +129,17 @@ export function cspHash(source: string): string {
   return `'sha256-${createHash('sha256').update(source, 'utf8').digest('base64')}'`;
 }
 
-/** Strict policy: only the inline script and style we wrote may run/apply; no network at all. */
+/**
+ * Strict policy: only the inline script and style we wrote may run/apply; no network at all
+ * (`font-src data:` is the embedded typeface).
+ */
 export function buildCsp(scriptHash: string, styleHash: string): string {
   return [
     "default-src 'none'",
     `script-src ${scriptHash}`,
     `style-src ${styleHash}`,
     'img-src data:',
-    "font-src 'none'",
+    'font-src data:',
     "connect-src 'none'",
     "media-src 'none'",
     "object-src 'none'",

@@ -18,6 +18,7 @@
     "test:polyglot": "tsx --conditions=source scripts/polyglot-interop.ts"
   },
   "dependencies": {
+    "@fontsource-variable/schibsted-grotesk": "^5.3.1",
     "@fontsource/noto-sans-math": "^5.3.1",
     "@google/genai": "^3.9.0",
     "@notes-jpg/shared": "*",

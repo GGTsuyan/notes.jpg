@@ -134,6 +134,16 @@ test('the exported study site shows equations offline', async ({
     await expect(offline.locator('.qz-question .math math')).toHaveCount(1);
     await expect(offline.locator('button.choice .math math')).toHaveCount(4);
 
+    // Results: missed answers show equations, never raw TeX.
+    await offline.locator('button.choice').nth(0).click();
+    await offline.getByRole('button', { name: 'Next question' }).click();
+    await offline.locator('button.choice').nth(0).click();
+    await offline.getByRole('button', { name: 'See results' }).click();
+    const missed = offline.locator('.missed-a');
+    await expect(missed.locator('.bad .math math').first()).toBeVisible();
+    await expect(missed.locator('.good .math math').first()).toBeVisible();
+    for (const text of await missed.allTextContents()) expect(text).not.toContain('$');
+
     expect(requests).toEqual(reportsFileRequests(browserName) ? [url] : []);
     expect(errors).toEqual([]);
   } finally {

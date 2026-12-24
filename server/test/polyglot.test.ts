@@ -98,9 +98,14 @@ describe('cover', () => {
     const c = coverContent(data);
     expect(c.title).toEqual([data.title]);
     expect(c.subject).toBe(data.subject);
-    expect(c.topics).toEqual(data.topics.slice(0, 6).map((t) => t.title));
+    expect(c.topics).toEqual(data.topics.slice(0, 5).map((t) => t.title));
+    expect(c.terms.map((t) => t.term.join(' '))).toEqual(
+      data.definitions.slice(0, 5).map((d) => d.term),
+    );
+    expect(c.terms[0]!.meaning.join(' ')).toBe(data.definitions[0]!.definition);
+    expect(c.points).toEqual([]);
     expect(c.footer).toBe('Rename to .html · .pdf · .zip');
-    expect(c.counts).toBe('10 flashcards  ·  6 quiz questions  ·  4 topics');
+    expect(c.counts).toBe('4 topics · 10 flashcards · 6 questions');
   });
 
   it('wraps and truncates long titles, keeps Filipino, replaces missing glyphs', () => {
@@ -119,16 +124,82 @@ describe('cover', () => {
     expect(c.title).toHaveLength(3);
     expect(c.title[2]!.endsWith('…')).toBe(true);
     expect(c.title.join(' ')).toContain('Parañaque');
-    expect(c.topics).toHaveLength(6);
-    expect(c.moreTopics).toBe(3);
+    expect(c.topics).toHaveLength(5);
+    expect(c.moreTopics).toBe(4);
     expect(c.topics.some((t) => t.endsWith('…'))).toBe(true);
-    // Emoji dropped, CJK → "?" (Inter has no glyphs), Ñ kept.
+    // Emoji dropped, CJK → "?" (no face has the glyphs), Ñ kept.
     expect(coverContent(data).title.join(' ')).toBe('Kasaysayan ng Pilipinas — Señora Ñ');
     expect(coverContent(data).subject).toBe('Araling Panlipunan · ??');
     // A title with no drawable letters gets a neutral label instead of "???".
     expect(coverContent({ ...data, title: '漢字漢字 🧬' }).title).toEqual(['Study notes']);
     // An unbreakable word is broken by character.
     expect(coverContent({ ...data, title: 'x'.repeat(200) }).title.length).toBe(3);
+  });
+});
+
+describe('study sheet content (D106)', () => {
+  const base = sample();
+  const words = (n: number) => 'kahulugan ng salita '.repeat(n).trim();
+
+  it('writes math readably and cuts a long meaning after two lines', () => {
+    const c = coverContent({
+      ...base,
+      definitions: [
+        { id: 'a', term: 'Moles $n$', definition: '$n = \\frac{m}{M}$ of H₂SO₄ 🧪' },
+        { id: 'b', term: 'Long', definition: words(40) },
+        { id: 'c', term: '漢字', definition: 'nothing readable in the term' },
+      ],
+    });
+    expect(c.terms).toHaveLength(2);
+    expect(c.terms[0]).toEqual({ term: ['Moles n'], meaning: ['n = m/M of H₂SO₄'] });
+    expect(c.terms[1]!.meaning).toHaveLength(2);
+    expect(c.terms[1]!.meaning[1]!.endsWith('…')).toBe(true);
+  });
+
+  it('falls back to key points, more terms, or a clean title', () => {
+    const noTerms = coverContent({ ...base, definitions: [] });
+    expect(noTerms.terms).toEqual([]);
+    expect(noTerms.points[0]!.join(' ')).toBe(base.topics[0]!.keyPoints[0]);
+    expect(noTerms.points.length).toBeGreaterThan(4);
+
+    const noTopics = coverContent({ ...base, topics: [] });
+    expect(noTopics.topics).toEqual([]);
+    expect(noTopics.terms).toHaveLength(base.definitions.length);
+
+    const bare = coverContent({ ...base, topics: [], definitions: [] });
+    expect([bare.topics, bare.terms, bare.points]).toEqual([[], [], []]);
+    expect(bare.title).toEqual([base.title]);
+  });
+
+  it('never runs into the footer or past the right edge', () => {
+    const topic = (i: number) => ({
+      id: `t${i}`,
+      title: words(1 + (i % 9)),
+      summary: '',
+      keyPoints: [words(30)],
+    });
+    const term = (i: number) => ({
+      id: `d${i}`,
+      term: words(4),
+      definition: words(1 + (i % 2) * 20),
+    });
+    for (const title of ['A', words(3), 'W'.repeat(200)])
+      for (const topics of [0, 1, 5, 50])
+        for (const terms of [0, 1, 5, 40]) {
+          const svg = coverSvg({
+            ...base,
+            title,
+            subject: words(20),
+            topics: Array.from({ length: topics }, (_, i) => topic(i)),
+            definitions: Array.from({ length: terms }, (_, i) => term(i)),
+          });
+          const label = `${title.slice(0, 5)} ${topics} ${terms}`;
+          const at = [...svg.matchAll(/translate\(([\d.-]+) ([\d.-]+)\)/g)];
+          const ys = at.map((m) => Number(m[2]));
+          // Baselines end above the footer rule (1374); the footer itself sits on 1430.
+          expect(Math.max(...ys.filter((y) => y !== 1430)), label).toBeLessThan(1345);
+          expect(Math.max(...at.map((m) => Number(m[1]))), label).toBeLessThan(COVER_WIDTH - 88);
+        }
   });
 });
 

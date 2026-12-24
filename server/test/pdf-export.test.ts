@@ -102,14 +102,22 @@ describe('renderPdf', () => {
     expect(lastQuestion).toBeGreaterThan(0);
     expect(key).toBeGreaterThan(lastQuestion);
     const q = data.quiz[0]!;
-    expect(t.slice(key)).toContain(`1. ${'ABCDEF'[q.answerIndex]} — ${q.choices[q.answerIndex]}`);
+    expect(t.slice(key)).toMatch(
+      new RegExp(`Answer key ?1 ?${'ABCDEF'[q.answerIndex]} ?${q.choices[q.answerIndex]}`),
+    );
   });
 
-  it('embeds Inter so Filipino text survives, and degrades emoji / CJK without crashing', async () => {
+  it('embeds Schibsted Grotesk (and Inter where needed) so Filipino text survives, and degrades emoji / CJK without crashing', async () => {
     const data = international();
     const pdf = await renderPdf(data);
     assertClassicXref(pdf);
-    expect(pdf.toString('latin1')).toMatch(/\/FontName \/[A-Z]{6}\+Inter/); // subset font
+    expect(pdf.toString('latin1')).toMatch(/\/FontName \/[A-Z]{6}\+Schibsted/); // subset font
+    expect(pdf.toString('latin1')).not.toMatch(/\+Inter/); // nothing here needs the fallback
+    const mixed = await renderPdf({ ...data, title: 'Клетка ⇌ ₱500' });
+    expect(mixed.toString('latin1')).toMatch(
+      /\+Inter[\s\S]*\+NotoSansMath|\+NotoSansMath[\s\S]*\+Inter/,
+    );
+    expect(flat((await pdfText(mixed)).text)).toContain('Клетка ⇌ ₱500');
     const { text } = await pdfText(pdf);
     const t = flat(text);
     expect(t).toContain('Kasaysayan ng Pilipinas — Señora Ñ');
@@ -131,8 +139,61 @@ describe('renderPdf', () => {
     expect(ms).toBeLessThan(10_000);
     const { text } = await pdfText(pdf);
     expect(text).toContain('Question 300:');
-    expect(text).toContain('200. B — Two'); // answerIndex 199 % 6 = 1
+    expect(flat(text)).toMatch(/200 ?B ?Two/); // answerIndex 199 % 6 = 1
   }, 30_000);
+
+  it('repeats the Question/Answer header on every flashcard page and keeps rows whole', async () => {
+    const pdf = await renderPdf(large());
+    const task = getDocument({ data: new Uint8Array(pdf) });
+    const doc = await task.promise;
+    let cardPages = 0;
+    for (let i = 1; i <= doc.numPages; i++) {
+      const { items } = await (await doc.getPage(i)).getTextContent();
+      const lines = items.flatMap((it) => ('str' in it && it.str.trim() ? [it] : []));
+      const starts = (kind: string) =>
+        lines.filter((l) => new RegExp(`^${kind} \\d+: `).test(l.str)).length;
+      if (starts('Answer') === 0) continue;
+      cardPages++;
+      const head = lines.findIndex((l) => l.str === 'Question');
+      expect(head, `page ${i}`).toBeGreaterThanOrEqual(0);
+      expect(lines.slice(head).some((l) => l.str === 'Answer')).toBe(true);
+      expect(starts('Question'), `page ${i}`).toBe(starts('Answer'));
+      // Nothing is set below the bottom margin except the footer.
+      for (const l of lines) expect(l.transform[5] > 60 || l.transform[5] < 45).toBe(true);
+    }
+    expect(cardPages).toBeGreaterThan(5);
+    await task.destroy();
+  }, 30_000);
+
+  it('copes with the longest and the emptiest documents', async () => {
+    const data = sample();
+    const text = 'Mahabang salita ⇌ Клетка '.repeat(800);
+    const tall = await renderPdf({
+      ...data,
+      title: 'W'.repeat(200),
+      definitions: [{ id: 'd', term: text.slice(0, 300), definition: text }],
+      flashcards: [{ id: 'f', front: text, back: text }],
+    });
+    const { text: all } = await pdfText(tall);
+    expect(all.replace(/\s/g, '').split('Клетка').length).toBeGreaterThan(800 * 3);
+
+    const empty = await renderPdf({
+      ...data,
+      topics: [],
+      definitions: [],
+      flashcards: [],
+      quiz: [],
+      warnings: [],
+      pages: data.pages.map((p) => ({
+        ...p,
+        extractedText: '',
+        unclearSegments: [],
+        confidence: 'high',
+      })),
+      mindMap: { id: 'r', label: ' ', children: [] },
+    });
+    expect((await PDFDocument.load(empty)).getPageCount()).toBe(1);
+  });
 
   it('is deterministic for the same data', async () => {
     const a = await renderPdf(sample());
@@ -307,17 +368,17 @@ describe('splitPdf / relocatePdf (Phase 7 helper)', () => {
 });
 
 describe('fast text layout (D78)', () => {
-  it('turns off contextual alternates on all three faces, keeping pdfkit’s word cache', async () => {
+  it('turns off contextual alternates on every face, keeping pdfkit’s word cache', async () => {
     const PDFDocument = (await import('pdfkit')).default;
     const { applyFastLayout, loadPdfFonts, PDF_LAYOUT_FEATURES } =
       await import('../src/exports/pdf.js');
     const fonts = loadPdfFonts();
     const doc = new PDFDocument();
-    doc.registerFont('regular', fonts.regular);
-    doc.registerFont('semibold', fonts.semibold);
-    doc.registerFont('italic', fonts.italic);
+    const names = Object.keys(fonts.buffers) as Array<keyof typeof fonts.buffers>;
+    expect(names).toHaveLength(7); // Schibsted and Inter in three faces each, and math
+    for (const name of names) doc.registerFont(name, fonts.buffers[name]);
     // If a pdfkit update renames its internals this fails loudly (output would still be correct).
-    expect(applyFastLayout(doc, ['regular', 'semibold', 'italic'])).toBe(3);
+    expect(applyFastLayout(doc, names)).toBe(7);
     expect(applyFastLayout(doc, ['regular'])).toBe(0); // idempotent
     expect(PDF_LAYOUT_FEATURES).toEqual({ calt: false, rclt: false });
     doc.font('regular');

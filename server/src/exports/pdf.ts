@@ -11,6 +11,7 @@ import {
   type StudyData,
 } from '@notes-jpg/shared';
 import { documentLang } from './html.js';
+import { THEME, plural, summaryLine } from './theme.js';
 
 /**
  * Printable reviewer (Phase 6, D45, D57–D59).
@@ -19,77 +20,87 @@ import { documentLang } from './html.js';
  * (`xref` + `trailer`, never `/ObjStm` or an XRef stream), so Phase 7 can move the object block
  * into the polyglot and rewrite the offsets (see `pdf-split.ts`).
  *
- * Text is set in Inter (SIL OFL 1.1, `server/assets/fonts/`), embedded as a subset. Inter covers
- * Latin incl. Filipino (ñ Ñ á é í ó ú, ’ “ ” — …), Greek, Cyrillic and Vietnamese. Characters
- * it has no glyph for are handled by {@link pdfSafeText}: emoji and their joiners/selectors are
- * dropped, anything else (e.g. CJK) becomes "?". The first page then says so; the HTML guide and
- * study-data.json keep the original text.
+ * Text is set in Schibsted Grotesk, the app's face (D106), embedded as a subset; it covers Latin
+ * incl. Filipino (ñ Ñ á é í ó ú, ’ “ ” — …). Words it can't draw completely (Cyrillic, most
+ * Greek, Vietnamese, ₱, H₂O) are set in Inter. Both are SIL OFL 1.1 (`server/assets/fonts/`).
+ * Characters no face has are handled by {@link pdfSafeText}: emoji and their joiners/selectors
+ * are dropped, anything else (e.g. CJK) becomes "?". The first page then says so; the HTML guide
+ * and study-data.json keep the original text.
  *
  * Math (D94): LaTeX between `$…$`/`$$…$$` is turned into readable Unicode (½, x², √, ∫, H₂SO₄,
- * ⇌) with {@link mathToPlainText}; display equations are set on their own indented lines. Symbols
+ * ⇌) with {@link mathToPlainText}; display equations are set on their own lines. Symbols
  * Inter has no glyph for (⇌ ∈ ∠ ∴ …) are drawn with Noto Sans Math (SIL OFL 1.1, from
- * `@fontsource/noto-sans-math`), also embedded as a subset. Text without such symbols is drawn
- * exactly as before (one run, one face).
+ * `@fontsource/noto-sans-math`), also embedded as a subset. Text that needs one face goes
+ * through pdfkit's own wrapping; mixed text is wrapped and measured by {@link Reviewer}.
  */
 
 const FONT_DIR = new URL('../../assets/fonts/', import.meta.url);
 
-interface FontSet {
-  regular: Buffer;
-  semibold: Buffer;
-  italic: Buffer;
-  /** Noto Sans Math: fallback face for math symbols Inter doesn't have. */
-  math: Buffer;
-  /** True when every Inter face (regular, semibold, italic) has a glyph for the code point. */
-  inter: (codePoint: number) => boolean;
-  /** True when the code point can be drawn: by Inter, or else by the math face. */
-  has: (codePoint: number) => boolean;
-}
+export type Face = 'regular' | 'semibold' | 'italic';
+export type FontName = Face | `inter-${Face}` | 'math';
 
+const FACES = ['regular', 'semibold', 'italic'] as const;
+const FILES: Record<Exclude<FontName, 'math'>, string> = {
+  regular: 'SchibstedGrotesk-Regular.ttf',
+  semibold: 'SchibstedGrotesk-SemiBold.ttf',
+  italic: 'SchibstedGrotesk-Italic.ttf',
+  'inter-regular': 'Inter-Regular.ttf',
+  'inter-semibold': 'Inter-SemiBold.ttf',
+  'inter-italic': 'Inter-Italic.ttf',
+};
 const MATH_FONT = '@fontsource/noto-sans-math/files/noto-sans-math-latin-400-normal.woff';
+
+type Covers = (codePoint: number) => boolean;
+
+export interface FontSet {
+  buffers: Record<FontName, Buffer>;
+  faces: Record<FontName, fontkit.Font>;
+  /** True when every Schibsted Grotesk face has a glyph for the code point. */
+  site: Covers;
+  /** True when every Inter face has one (the fallback for {@link site}). */
+  inter: Covers;
+  /** True when the code point can be drawn: by Schibsted, Inter or else the math face. */
+  has: Covers;
+}
 
 let cachedFonts: FontSet | null = null;
 
 /** Reads the bundled fonts once (works from `src/exports` and `dist/exports`). */
 export function loadPdfFonts(): FontSet {
   if (cachedFonts) return cachedFonts;
-  const read = (name: string) => readFileSync(new URL(name, FONT_DIR));
-  const regular = read('Inter-Regular.ttf');
-  const semibold = read('Inter-SemiBold.ttf');
-  const italic = read('Inter-Italic.ttf');
-  const math = readFileSync(createRequire(import.meta.url).resolve(MATH_FONT));
-  const [mathFace, ...faces] = [math, regular, semibold, italic].map((buf) => {
-    const font = fontkit.create(buf);
+  const buffers = {
+    math: readFileSync(createRequire(import.meta.url).resolve(MATH_FONT)),
+  } as Record<FontName, Buffer>;
+  for (const name of Object.keys(FILES) as Array<keyof typeof FILES>)
+    buffers[name] = readFileSync(new URL(FILES[name], FONT_DIR));
+  const faces = {} as Record<FontName, fontkit.Font>;
+  for (const name of Object.keys(buffers) as FontName[]) {
+    const font = fontkit.create(buffers[name]);
     if (!('hasGlyphForCodePoint' in font))
       throw new Error('Expected a single font, not a collection');
-    return font;
-  });
-  const coverage = new Map<number, boolean>();
-  const inter = (cp: number) => {
-    let ok = coverage.get(cp);
-    if (ok === undefined) {
-      ok = faces.every((f) => f!.hasGlyphForCodePoint(cp));
-      coverage.set(cp, ok);
-    }
-    return ok;
-  };
-  const mathCoverage = new Map<number, boolean>();
-  cachedFonts = {
-    regular,
-    semibold,
-    italic,
-    math,
-    inter,
-    has: (cp) => {
-      if (inter(cp)) return true;
-      let ok = mathCoverage.get(cp);
+    faces[name] = font;
+  }
+  const covers = (names: FontName[]): Covers => {
+    const known = new Map<number, boolean>();
+    return (cp) => {
+      let ok = known.get(cp);
       if (ok === undefined) {
-        // Space-like and control characters are never routed to the math face.
-        ok = cp > 0x20 && mathFace!.hasGlyphForCodePoint(cp);
-        mathCoverage.set(cp, ok);
+        ok = names.every((n) => faces[n].hasGlyphForCodePoint(cp));
+        known.set(cp, ok);
       }
       return ok;
-    },
+    };
+  };
+  const site = covers([...FACES]);
+  const inter = covers(FACES.map((f) => `inter-${f}` as const));
+  const math = covers(['math']);
+  cachedFonts = {
+    buffers,
+    faces,
+    site,
+    inter,
+    // Space-like and control characters are never routed to the math face.
+    has: (cp) => site(cp) || inter(cp) || (cp > 0x20 && math(cp)),
   };
   return cachedFonts;
 }
@@ -141,44 +152,63 @@ export function pdfSafeText(input: string, has: (cp: number) => boolean): SafeTe
 // Layout
 
 const PAGE = { width: 595.28, height: 841.89 }; // A4 in points
-const MARGIN = { top: 64, bottom: 72, left: 64, right: 64 };
+const MARGIN = { top: 56, bottom: 64, left: 64, right: 64 };
 const CONTENT_WIDTH = PAGE.width - MARGIN.left - MARGIN.right;
-const INK = '#111111';
-const MUTED = '#555555';
-const SUBTLE = '#8a8a86';
-const RULE = '#d9d8d3';
+/** Number column of topics, flashcards, questions and answers; their text hangs beside it. */
+const NUM_WIDTH = 26;
+const BODY = 10.5;
+const SMALL = 9.5;
 const LETTERS = 'ABCDEF';
 
 /** Shown under the title when {@link pdfSafeText} had to drop or replace characters. */
 export const LOST_NOTICE =
   'Some characters (such as emoji or non-Latin scripts) can’t be shown in this PDF and were left out or shown as “?”. The study guide (.html) and study-data.json keep the original text.';
 
-type Face = 'regular' | 'semibold' | 'italic';
 const COMBINING_MARK = /^\p{M}$/u;
 
+export interface FontRun {
+  font: FontName;
+  text: string;
+}
+
 /**
- * Splits drawable text into runs: the given face, or 'math' for characters only Noto Sans Math
- * has. Combining marks stay with the run of the character they follow.
+ * Splits drawable text into runs, one per font: Schibsted Grotesk where it can draw the whole
+ * word, else Inter for that word (so a word never mixes two text faces), and 'math' for the
+ * characters only Noto Sans Math has. Spaces stay with the run before them; combining marks
+ * stay with the character they follow.
  */
 export function fontRuns(
   text: string,
   face: Face,
-  inter: (cp: number) => boolean,
-): Array<{ face: Face | 'math'; text: string }> {
-  const runs: Array<{ face: Face | 'math'; text: string }> = [];
-  const chars = [...text];
-  chars.forEach((ch, i) => {
-    const cp = ch.codePointAt(0)!;
-    let f: Face | 'math' = ch === '\n' || ch === ' ' || inter(cp) ? face : 'math';
-    // A letter carrying a mark only the math face has (F⃗) is drawn in that face too, so the
-    // mark is positioned over it.
-    const next = chars[i + 1];
-    if (f === face && next && COMBINING_MARK.test(next) && !inter(next.codePointAt(0)!) && ch !== '\n' && ch !== ' ')
-      f = 'math';
+  fonts: Pick<FontSet, 'site' | 'inter'>,
+): FontRun[] {
+  const runs: FontRun[] = [];
+  const add = (font: FontName, part: string) => {
     const last = runs[runs.length - 1];
-    if (last && last.face === f) last.text += ch;
-    else runs.push({ face: f, text: ch });
-  });
+    if (last && last.font === font) last.text += part;
+    else runs.push({ font, text: part });
+  };
+  for (const part of text.split(/([ \n]+)/)) {
+    if (!part) continue;
+    const chars = [...part];
+    if (part[0] === ' ' || part[0] === '\n') {
+      const last = runs[runs.length - 1]?.font;
+      add(last && last !== 'math' ? last : face, part);
+    } else if (chars.every((ch) => fonts.site(ch.codePointAt(0)!))) add(face, part);
+    else
+      chars.forEach((ch, i) => {
+        // A letter carrying a mark only the math face has (F⃗) is drawn in that face too, so
+        // the mark is positioned over it.
+        const next = chars[i + 1];
+        const marked =
+          next !== undefined && COMBINING_MARK.test(next) && !fonts.inter(next.codePointAt(0)!);
+        const cp = ch.codePointAt(0)!;
+        add(
+          marked ? 'math' : fonts.inter(cp) ? `inter-${face}` : fonts.site(cp) ? face : 'math',
+          ch,
+        );
+      });
+  }
   return runs;
 }
 
@@ -226,10 +256,30 @@ function utf16Hex(text: string): string {
   return bytes as unknown as string;
 }
 
+interface FlowOptions {
+  face?: Face;
+  size?: number;
+  color?: string;
+  /** Left edge and width of the text column (default: the full content width). */
+  x?: number;
+  width?: number;
+  /** Space after the text. */
+  gap?: number;
+  /** Extra indent of display equations. */
+  displayIndent?: number;
+  /** Letter-spacing in points. */
+  tracking?: number;
+}
+
+/** One wrapped line of mixed-font text. */
+type RichLine = FontRun[];
+
+/** Extra space between lines: reading text gets air, headings stay tight. */
+const lineGap = (size: number) => size * (size > 11 ? 0.04 : 0.26);
+
 class Reviewer {
   readonly doc: PDFKit.PDFDocument;
   private readonly fonts: FontSet;
-  lost = 0;
 
   constructor(doc: PDFKit.PDFDocument, fonts: FontSet) {
     this.doc = doc;
@@ -238,136 +288,302 @@ class Reviewer {
 
   /** Math → readable Unicode, then only drawable characters (see {@link pdfSafeText}). */
   clean(text: string): string {
-    const safe = pdfSafeText(mathToPlainText(text), this.fonts.has);
-    this.lost += safe.lost;
-    return safe.text;
-  }
-
-  /**
-   * `doc.text` for already-cleaned text. Text Inter can draw entirely goes out as one call (as
-   * before); otherwise the math-only characters are drawn with the math face in a chain of
-   * `continued` calls, so wrapping still works across the runs.
-   */
-  text(clean: string, face: Face, x: number, y: number, opts: PDFKit.Mixins.TextOptions): void {
-    const runs = fontRuns(clean, face, this.fonts.inter);
-    if (runs.length <= 1) {
-      this.doc.font(face).text(clean, x, y, opts);
-      return;
-    }
-    runs.forEach((run, i) => {
-      this.doc.font(run.face);
-      const last = i === runs.length - 1;
-      if (i === 0) this.doc.text(run.text, x, y, { ...opts, continued: !last });
-      else this.doc.text(run.text, { continued: !last });
-    });
-  }
-
-  style(face: Face, size: number, color = INK): this {
-    this.doc.font(face).fontSize(size).fillColor(color);
-    return this;
+    return pdfSafeText(mathToPlainText(text), this.fonts.has).text;
   }
 
   get bottom(): number {
     return PAGE.height - MARGIN.bottom;
   }
 
-  /** Starts a new page unless `height` points still fit below the cursor. */
-  ensure(height: number): void {
-    if (this.doc.y + height > this.bottom) this.doc.addPage();
+  /** Height of an empty page. */
+  get usable(): number {
+    return this.bottom - MARGIN.top;
   }
 
-  /** Paragraph at the left margin (or indented), wrapping and flowing across pages. */
-  para(
-    text: string,
-    opts: { face?: Face; size?: number; color?: string; indent?: number; gap?: number } = {},
+  newPage(): void {
+    this.doc.addPage();
+    this.doc.y = MARGIN.top;
+  }
+
+  /** Starts a new page unless `height` points still fit below the cursor. */
+  ensure(height: number): boolean {
+    if (this.doc.y + height <= this.bottom || this.doc.y <= MARGIN.top) return false;
+    this.newPage();
+    return true;
+  }
+
+  // ---- mixed-font text: pdfkit can only wrap one font at a time
+
+  private width(run: FontRun, size: number, tracking: number): number {
+    return this.doc
+      .font(run.font)
+      .fontSize(size)
+      .widthOfString(run.text, { characterSpacing: tracking });
+  }
+
+  private lineHeight(face: Face, size: number): number {
+    return this.doc.font(face).fontSize(size).currentLineHeight(true) + lineGap(size);
+  }
+
+  /** Greedy wrap at spaces and after hyphens/dashes; longer pieces are broken by character. */
+  private wrap(runs: FontRun[], size: number, width: number, tracking: number): RichLine[] {
+    const lines: RichLine[] = [[]];
+    let used = 0;
+    const newLine = () => {
+      lines.push([]);
+      used = 0;
+    };
+    const put = (run: FontRun, w: number) => {
+      const line = lines[lines.length - 1]!;
+      const last = line[line.length - 1];
+      if (last && last.font === run.font) last.text += run.text;
+      else line.push({ ...run });
+      used += w;
+    };
+    // Pieces that must stay together: the runs up to the next break opportunity.
+    let piece: FontRun[] = [];
+    const flush = () => {
+      if (!piece.length) return;
+      const widths = piece.map((r) => this.width(r, size, tracking));
+      const total = widths.reduce((a, b) => a + b, 0);
+      const last = piece[piece.length - 1]!;
+      const trimmed = last.text.trimEnd();
+      const tail =
+        trimmed === last.text
+          ? 0
+          : widths[widths.length - 1]! - this.width({ ...last, text: trimmed }, size, tracking);
+      if (used > 0 && used + total - tail > width) newLine();
+      if (total - tail <= width) piece.forEach((r, i) => put(r, widths[i]!));
+      else
+        for (const r of piece)
+          for (const ch of r.text) {
+            const one = { font: r.font, text: ch };
+            const w = this.width(one, size, tracking);
+            if (used > 0 && used + w > width && ch !== ' ') newLine();
+            put(one, w);
+          }
+      piece = [];
+    };
+    for (const run of runs) {
+      for (const part of run.text.split(
+        /(\n)|(?<= )(?! )|(?<=[\p{L}\p{N}][-–—])(?=[\p{L}\p{N}])/u,
+      )) {
+        if (!part) continue;
+        if (part === '\n') {
+          flush();
+          newLine();
+          continue;
+        }
+        piece.push({ font: run.font, text: part });
+        if (/[ \-–—]$/.test(part)) flush();
+      }
+    }
+    flush();
+    return lines;
+  }
+
+  /** Height of already-cleaned text set at this width. */
+  private height(clean: string, face: Face, size: number, width: number, tracking = 0): number {
+    const runs = fontRuns(clean, face, this.fonts);
+    if (runs.length > 1)
+      return this.wrap(runs, size, width, tracking).length * this.lineHeight(face, size);
+    return this.doc
+      .font(runs[0]?.font ?? face)
+      .fontSize(size)
+      .heightOfString(clean, { width, lineGap: lineGap(size), characterSpacing: tracking });
+  }
+
+  /** Draws already-cleaned text at the cursor; it wraps and flows across pages. */
+  private draw(
+    clean: string,
+    face: Face,
+    size: number,
+    color: string,
+    x: number,
+    width: number,
+    tracking = 0,
   ): void {
-    const { face = 'regular', size = 10.5, color = INK, indent = 0, gap = 4 } = opts;
-    const blocks = mayContainMath(text) ? mathBlocks(text) : [{ display: false, text }];
-    let drawn = false;
-    blocks.forEach((block) => {
-      const safe = pdfSafeText(block.text, this.fonts.has);
-      this.lost += safe.lost;
-      const clean = safe.text;
-      if (!clean.trim()) return;
-      // Display equations: their own lines, indented, a little air around them.
-      const extra = block.display ? 18 : 0;
-      if (block.display && drawn) this.doc.y += size * 0.25;
-      this.style(face, size, color);
-      this.text(clean, face, MARGIN.left + indent + extra, this.doc.y, {
-        width: CONTENT_WIDTH - indent - extra,
-        lineGap: size * 0.28,
+    const { doc } = this;
+    const runs = fontRuns(clean, face, this.fonts);
+    doc.fillColor(color);
+    if (runs.length <= 1) {
+      doc
+        .font(runs[0]?.font ?? face)
+        .fontSize(size)
+        .text(clean, x, doc.y, { width, lineGap: lineGap(size), characterSpacing: tracking });
+      return;
+    }
+    const height = this.lineHeight(face, size);
+    for (const line of this.wrap(runs, size, width, tracking)) {
+      this.ensure(height);
+      const y = doc.y;
+      this.line(line, size, x, y + this.ascent(size), tracking);
+      doc.y = y + height;
+    }
+  }
+
+  /** Distance from the top of a line to its baseline. */
+  private ascent(size: number): number {
+    const font = this.fonts.faces.regular;
+    return (font.ascent / font.unitsPerEm) * size;
+  }
+
+  private line(runs: FontRun[], size: number, x: number, baseline: number, tracking = 0): void {
+    let left = x;
+    for (const run of runs) {
+      const w = this.width(run, size, tracking);
+      this.doc.text(run.text, left, baseline, {
+        lineBreak: false,
+        baseline: 'alphabetic',
+        characterSpacing: tracking,
       });
-      if (block.display) this.doc.y += size * 0.25;
-      drawn = true;
+      left += w;
+    }
+  }
+
+  /**
+   * One short line (numbers, marks, column heads, footer) that never wraps or moves the cursor.
+   * `beside` is the size of the text it sits next to, so both share a baseline.
+   */
+  label(
+    text: string,
+    x: number,
+    y: number,
+    opts: { face?: Face; size?: number; color?: string; beside?: number; right?: number } = {},
+  ): void {
+    const { face = 'regular', size = BODY, color = THEME.subtle, beside = size, right } = opts;
+    const runs = fontRuns(text, face, this.fonts);
+    const w = right === undefined ? 0 : runs.reduce((sum, r) => sum + this.width(r, size, 0), 0);
+    const cursor = this.doc.y;
+    this.doc.fillColor(color);
+    this.line(runs, size, right === undefined ? x : right - w, y + this.ascent(beside));
+    this.doc.y = cursor;
+  }
+
+  /** Cuts one line of text to a width, with "…". */
+  fit(text: string, size: number, width: number): string {
+    const fits = (t: string) =>
+      fontRuns(t, 'regular', this.fonts).reduce((sum, r) => sum + this.width(r, size, 0), 0) <=
+      width;
+    if (fits(text)) return text;
+    const chars = [...text];
+    while (chars.length && !fits(`${chars.join('')}…`)) chars.pop();
+    return `${chars.join('').trimEnd()}…`;
+  }
+
+  // ---- paragraphs
+
+  private blocks(text: string): Array<{ display: boolean; text: string }> {
+    const blocks = mayContainMath(text) ? mathBlocks(text) : [{ display: false, text }];
+    return blocks
+      .map((b) => ({ ...b, text: pdfSafeText(b.text, this.fonts.has).text }))
+      .filter((b) => b.text.trim());
+  }
+
+  /** The height {@link para} will use for the same text and options, without the gap after it. */
+  paraHeight(text: string, opts: FlowOptions = {}): number {
+    const { face = 'regular', size = BODY, x = MARGIN.left, displayIndent = 14 } = opts;
+    const { width = PAGE.width - MARGIN.right - x, tracking = 0 } = opts;
+    let total = 0;
+    this.blocks(text).forEach((block, i) => {
+      const extra = block.display ? displayIndent : 0;
+      total += this.height(block.text, face, size, width - extra, tracking);
+      if (block.display) total += size * (i > 0 ? 0.5 : 0.25);
     });
-    if (!drawn) return;
+    return total;
+  }
+
+  /** Text in a column, wrapping and flowing across pages; display equations get their own lines. */
+  para(text: string, opts: FlowOptions = {}): void {
+    const { face = 'regular', size = BODY, color = THEME.ink, gap = 4 } = opts;
+    const { x = MARGIN.left, displayIndent = 14, tracking = 0 } = opts;
+    const { width = PAGE.width - MARGIN.right - x } = opts;
+    const blocks = this.blocks(text);
+    blocks.forEach((block, i) => {
+      const extra = block.display ? displayIndent : 0;
+      if (block.display && i > 0) this.doc.y += size * 0.25;
+      this.draw(block.text, face, size, color, x + extra, width - extra, tracking);
+      if (block.display) this.doc.y += size * 0.25;
+    });
+    if (blocks.length) this.doc.y += gap;
+  }
+
+  /** Text beside a mark ("•", "A."), with a hanging indent. */
+  bullet(
+    text: string,
+    opts: FlowOptions & { mark?: string; hang?: number; markColor?: string } = {},
+  ): void {
+    const { mark = '•', hang = 13, x = MARGIN.left, size = BODY, gap = 3 } = opts;
+    const { markColor = THEME.subtle, face, color } = opts;
+    // Bullets are one line: a display equation in one is written inline.
+    const clean = this.clean(text);
+    if (!clean.trim()) return;
+    const width = PAGE.width - MARGIN.right - x - hang;
+    this.ensure(Math.min(this.height(clean, face ?? 'regular', size, width), size * 4));
+    this.label(mark, x, this.doc.y, { size, color: markColor });
+    this.draw(clean, face ?? 'regular', size, color ?? THEME.ink, x + hang, width);
     this.doc.y += gap;
   }
 
-  /** Bullet ("•", "–" …) with a hanging indent. */
-  bullet(text: string, opts: { indent?: number; mark?: string; size?: number; face?: Face } = {}) {
-    const { indent = 0, mark = '•', size = 10.5, face = 'regular' } = opts;
-    const clean = this.clean(text);
-    if (!clean.trim()) return;
-    const hang = 14;
-    this.style(face, size);
-    const width = CONTENT_WIDTH - indent - hang;
-    this.ensure(Math.min(this.doc.heightOfString(clean, { width, lineGap: size * 0.28 }), 40));
-    const y = this.doc.y;
-    this.style('regular', size, MUTED);
-    this.doc.text(mark, MARGIN.left + indent, y, { width: hang, lineBreak: false });
-    this.style(face, size);
-    this.text(clean, face, MARGIN.left + indent + hang, y, { width, lineGap: size * 0.28 });
-    this.doc.y += 3;
+  bulletHeight(text: string, opts: { x: number; hang: number; size: number; gap?: number }) {
+    const width = PAGE.width - MARGIN.right - opts.x - opts.hang;
+    return this.height(this.clean(text), 'regular', opts.size, width) + (opts.gap ?? 3);
   }
 
-  rule(gapBefore = 6, gapAfter = 10): void {
-    this.doc.y += gapBefore;
+  rule(color: string = THEME.line, x = MARGIN.left): void {
     this.doc
-      .moveTo(MARGIN.left, this.doc.y)
+      .moveTo(x, this.doc.y)
       .lineTo(PAGE.width - MARGIN.right, this.doc.y)
       .lineWidth(0.6)
-      .strokeColor(RULE)
+      .strokeColor(color)
       .stroke();
-    this.doc.y += gapAfter;
   }
 
   /** Section heading; starts a new page when asked or when the heading would be orphaned. */
   section(title: string, opts: { newPage?: boolean; note?: string } = {}): void {
-    if (opts.newPage && this.doc.y > MARGIN.top + 1) this.doc.addPage();
-    else {
-      this.doc.y += 10;
-      this.ensure(110);
+    if (opts.newPage) {
+      if (this.doc.y > MARGIN.top + 1) this.newPage();
+    } else {
+      this.doc.y += 20;
+      this.ensure(120);
     }
-    this.style('semibold', 17);
-    this.doc.text(this.clean(title), MARGIN.left, this.doc.y, { width: CONTENT_WIDTH });
-    if (opts.note) {
-      this.doc.y += 2;
-      this.para(opts.note, { size: 9.5, color: MUTED, gap: 0 });
-    }
-    this.rule(4, 12);
+    this.para(title, { face: 'semibold', size: 17, gap: opts.note ? 3 : 7, tracking: -0.25 });
+    if (opts.note) this.para(opts.note, { size: SMALL, color: THEME.muted, gap: 5 });
+    this.rule(THEME.lineStrong);
+    this.doc.y += 12;
   }
 
-  subheading(text: string, size = 12.5): void {
-    this.ensure(60);
-    this.para(text, { face: 'semibold', size, gap: 3 });
+  /**
+   * Two texts side by side with a hairline under them, never split over pages. Rows taller than
+   * a page are stacked and flow instead. `onBreak` runs after a page break, before the row.
+   */
+  row(
+    left: FlowOptions & { text: string; x: number; width: number },
+    right: FlowOptions & { text: string; x: number; width: number },
+    opts: { num?: string; onBreak?: () => void; reserve?: number } = {},
+  ): void {
+    const { doc } = this;
+    const pad = 6;
+    const cells = [left, right].map((c) => ({ size: 10, displayIndent: 0, ...c, gap: 0 }));
+    const h = Math.max(...cells.map((c) => this.paraHeight(c.text, c)));
+    const stacked = h + pad * 2 + (opts.reserve ?? 0) > this.usable;
+    if (this.ensure(stacked ? 60 : h + pad * 2)) opts.onBreak?.();
+    doc.y += pad;
+    const y = doc.y;
+    if (opts.num) this.label(opts.num, MARGIN.left, y, { size: SMALL, beside: 10 });
+    if (stacked) {
+      this.para(left.text, { size: 10, face: 'semibold', x: left.x, gap: 3 });
+      this.para(right.text, { size: 10, x: left.x, gap: 0 });
+      doc.y += pad;
+    } else {
+      for (const c of cells) {
+        doc.y = y;
+        this.para(c.text, c);
+      }
+      doc.y = y + h + pad;
+    }
+    this.rule();
   }
-}
-
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? '' : 's'}`;
-}
-
-function formatDate(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime())
-    ? iso
-    : d.toLocaleDateString('en-GB', {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-        timeZone: 'UTC',
-      });
 }
 
 /** Characters in any text field that the font can't draw (walks the whole document). */
@@ -386,136 +602,155 @@ export function countLostCharacters(data: StudyData, has: (cp: number) => boolea
 function writeHeader(r: Reviewer, data: StudyData, lost: number): void {
   const { doc } = r;
   doc.y = MARGIN.top;
-  r.para('notes.jpg · Reviewer', { size: 9, color: SUBTLE, gap: 10 });
-  r.para(data.title, { face: 'semibold', size: 24, gap: 4 });
-  if (data.subject?.trim()) r.para(data.subject, { size: 12.5, color: MUTED, gap: 4 });
-  const counts = [
-    plural(data.topics.length, 'topic'),
-    plural(data.definitions.length, 'definition'),
-    plural(data.flashcards.length, 'flashcard'),
-    plural(data.quiz.length, 'question'),
-  ].join(' · ');
-  r.para(`${counts}\nUpdated ${formatDate(data.updatedAt)}`, { size: 9.5, color: SUBTLE, gap: 0 });
+  r.para('notes.jpg', { face: 'semibold', size: 10.5, gap: 26, tracking: -0.1 });
+  r.para(data.title, { face: 'semibold', size: 26, gap: 6, tracking: -0.7 });
+  if (data.subject?.trim()) r.para(data.subject, { size: 13, color: THEME.muted, gap: 7 });
+  r.para(summaryLine(data), { size: SMALL, color: THEME.subtle, gap: 0 });
   if (lost > 0) {
-    r.doc.y += 6;
-    r.para(LOST_NOTICE, { face: 'italic', size: 9, color: MUTED, gap: 0 });
+    doc.y += 8;
+    r.para(LOST_NOTICE, { face: 'italic', size: 9, color: THEME.muted, gap: 0 });
   }
-  r.rule(10, 14);
 }
 
 function writeWarnings(r: Reviewer, data: StudyData): void {
   const unsure = data.pages.filter((p) => p.confidence !== 'high' || p.unclearSegments.length > 0);
   if (data.warnings.length === 0 && unsure.length === 0) return;
-  r.subheading('Check against your notes', 11.5);
   const pageName = new Map(data.pages.map((p, i) => [p.id, `Page ${i + 1}`]));
-  for (const w of data.warnings) {
+  const lines = data.warnings.map((w) => {
     const where = w.pageId && pageName.get(w.pageId);
-    r.bullet(where ? `${where}: ${w.message}` : w.message, { size: 10, face: 'italic' });
-  }
+    return where ? `${where}: ${w.message}` : w.message;
+  });
   for (const p of unsure) {
     const n = data.pages.indexOf(p) + 1;
     const bits = [`Page ${n} (${p.sourceName}) was read with ${p.confidence} confidence`];
     if (p.unclearSegments.length) bits.push(`${plural(p.unclearSegments.length, 'unclear part')}`);
-    r.bullet(`${bits.join(', ')}. See the original text at the end.`, { size: 10, face: 'italic' });
+    lines.push(`${bits.join(', ')}. See the original text at the end.`);
   }
-  r.doc.y += 6;
+
+  // A soft full box, as in the app; a list too long for the page flows without one.
+  const pad = 12;
+  const x = MARGIN.left + pad;
+  const width = CONTENT_WIDTH - pad * 2;
+  const text = { x, width, size: SMALL, color: THEME.muted, gap: 3 };
+  const head = { x, width, size: 10, face: 'semibold', gap: 4 } as const;
+  const title = 'Check against your notes';
+  const height =
+    r.paraHeight(title, head) +
+    head.gap +
+    lines.reduce((sum, l) => sum + r.paraHeight(l, text) + text.gap, 0);
+  r.doc.y += 18;
+  const boxed = r.doc.y + height + pad * 2 <= r.bottom;
+  if (boxed)
+    r.doc
+      .roundedRect(MARGIN.left, r.doc.y, CONTENT_WIDTH, height + pad * 2 - 3, 6)
+      .fill(THEME.sunken);
+  r.doc.y += pad;
+  r.para(title, head);
+  for (const line of lines) r.para(line, text);
+  r.doc.y += boxed ? pad - 3 : 0;
 }
 
 function writeTopics(r: Reviewer, data: StudyData): void {
   if (data.topics.length === 0) return;
   r.section('Topics');
+  const x = MARGIN.left + NUM_WIDTH;
   data.topics.forEach((topic, i) => {
-    if (i > 0) r.doc.y += 8;
-    r.subheading(`${i + 1}. ${topic.title}`);
-    if (topic.summary.trim()) r.para(topic.summary, { gap: 6 });
-    for (const point of topic.keyPoints) r.bullet(point);
+    if (i > 0) r.doc.y += 13;
+    const title = { x, face: 'semibold', size: 12.5, gap: 5, tracking: -0.1 } as const;
+    r.ensure(Math.min(r.paraHeight(topic.title, title) + 44, r.usable));
+    r.label(String(i + 1), MARGIN.left, r.doc.y, { size: 10, beside: title.size });
+    r.para(topic.title, title);
+    if (topic.summary.trim()) r.para(topic.summary, { x, gap: 6 });
+    for (const point of topic.keyPoints) r.bullet(point, { x });
   });
 }
 
 function writeDefinitions(r: Reviewer, data: StudyData): void {
   if (data.definitions.length === 0) return;
   r.section('Definitions');
-  for (const d of data.definitions) {
-    r.ensure(42);
-    r.para(d.term, { face: 'semibold', size: 10.5, gap: 1 });
-    r.para(d.definition, { indent: 12, gap: 8, color: '#222222' });
-  }
+  r.doc.y -= 12; // the rows bring their own padding
+  const termWidth = 140;
+  const x = MARGIN.left + termWidth + 20;
+  for (const d of data.definitions)
+    r.row(
+      { text: d.term, x: MARGIN.left, width: termWidth, face: 'semibold' },
+      { text: d.definition, x, width: PAGE.width - MARGIN.right - x },
+    );
 }
 
 /** Flashcards as a two-column Question | Answer list (stacked if a card is taller than a page). */
 function writeFlashcards(r: Reviewer, data: StudyData): void {
   if (data.flashcards.length === 0) return;
   r.section('Flashcards', { note: 'Cover the right column and test yourself.' });
-  const { doc } = r;
-  const numW = 22;
-  const gutter = 16;
-  const colW = (CONTENT_WIDTH - numW - gutter) / 2;
-  const xQ = MARGIN.left + numW;
-  const xA = xQ + colW + gutter;
-  const size = 10;
-  const opts = { width: colW, lineGap: size * 0.28 };
-
-  r.style('semibold', 9, SUBTLE);
-  const headY = doc.y;
-  doc.text('QUESTION', xQ, headY, { width: colW, lineBreak: false });
-  doc.text('ANSWER', xA, headY, { width: colW, lineBreak: false });
-  doc.y = headY + 16;
-
-  data.flashcards.forEach((card, i) => {
-    const front = r.clean(card.front);
-    const back = r.clean(card.back);
-    r.style('regular', size);
-    const h = Math.max(doc.heightOfString(front, opts), doc.heightOfString(back, opts));
-    const usable = r.bottom - MARGIN.top;
-    if (h + 12 > usable) {
-      // Too tall for side-by-side on one page: stack it and let it flow.
-      r.ensure(40);
-      r.para(`${i + 1}. ${card.front}`, { face: 'semibold', size });
-      r.para(card.back, { indent: numW, size, gap: 8 });
-      return;
-    }
-    r.ensure(h + 12);
-    const y = doc.y;
-    r.style('regular', size, SUBTLE);
-    doc.text(String(i + 1), MARGIN.left, y, { width: numW - 4, lineBreak: false });
-    r.style('regular', size);
-    r.text(front, 'regular', xQ, y, opts);
-    r.text(back, 'regular', xA, y, opts);
-    doc.y = y + h + 6;
-    doc
-      .moveTo(MARGIN.left, doc.y)
-      .lineTo(PAGE.width - MARGIN.right, doc.y)
-      .lineWidth(0.4)
-      .strokeColor(RULE)
-      .stroke();
-    doc.y += 6;
-  });
+  const gutter = 20;
+  const width = (CONTENT_WIDTH - NUM_WIDTH - gutter) / 2;
+  const xQ = MARGIN.left + NUM_WIDTH;
+  const xA = xQ + width + gutter;
+  const headHeight = 19;
+  const header = () => {
+    const y = r.doc.y;
+    const style = { face: 'semibold', size: 9, color: THEME.muted } as const;
+    r.label('Question', xQ, y, style);
+    r.label('Answer', xA, y, style);
+    r.doc.y = y + headHeight;
+    r.rule();
+  };
+  r.doc.y -= 4;
+  header();
+  data.flashcards.forEach((card, i) =>
+    r.row(
+      { text: card.front, x: xQ, width },
+      { text: card.back, x: xA, width },
+      {
+        num: String(i + 1),
+        onBreak: header,
+        reserve: headHeight,
+      },
+    ),
+  );
 }
 
 function writeQuiz(r: Reviewer, data: StudyData): void {
   if (data.quiz.length === 0) return;
+  const x = MARGIN.left + NUM_WIDTH;
   r.section('Quiz', { newPage: true, note: 'Answers are on the answer key page after the quiz.' });
   data.quiz.forEach((q, i) => {
-    r.ensure(30 + q.choices.length * 15);
-    r.para(`${i + 1}. ${q.question}`, { face: 'semibold', size: 10.5, gap: 3 });
-    q.choices.forEach((choice, c) =>
-      r.bullet(choice, { indent: 14, mark: `${LETTERS[c]}.`, size: 10 }),
-    );
-    r.doc.y += 7;
+    const question = { x, face: 'semibold', size: BODY, gap: 4 } as const;
+    const choice = { x, hang: 18, size: 10, gap: 2.5 };
+    // A question and its choices stay on one page.
+    const height =
+      r.paraHeight(q.question, question) +
+      question.gap +
+      q.choices.reduce((sum, c) => sum + r.bulletHeight(c, choice), 0);
+    r.ensure(Math.min(height, r.usable));
+    r.label(String(i + 1), MARGIN.left, r.doc.y, { size: SMALL, beside: question.size });
+    r.para(q.question, question);
+    q.choices.forEach((c, n) => r.bullet(c, { ...choice, mark: LETTERS[n]! }));
+    r.doc.y += 11;
   });
 
   r.section('Answer key', { newPage: true });
   data.quiz.forEach((q, i) => {
-    const letter = LETTERS[q.answerIndex] ?? '?';
-    r.ensure(30);
-    r.para(`${i + 1}. ${letter} — ${q.choices[q.answerIndex] ?? ''}`, {
+    const answer = q.choices[q.answerIndex] ?? '';
+    const xText = x + 18;
+    const main = { x: xText, size: 10, gap: 0 };
+    const why = { x: xText, size: SMALL, color: THEME.muted, gap: 0 };
+    const explained = q.explanation.trim() !== '';
+    const height =
+      r.paraHeight(answer, main) + (explained ? 1 + r.paraHeight(q.explanation, why) : 0);
+    r.ensure(Math.min(height, r.usable));
+    r.label(String(i + 1), MARGIN.left, r.doc.y, { size: SMALL, beside: main.size });
+    r.label(LETTERS[q.answerIndex] ?? '?', x, r.doc.y, {
       face: 'semibold',
-      size: 10,
-      gap: 1,
+      size: main.size,
+      color: THEME.ink,
     });
-    if (q.explanation.trim())
-      r.para(q.explanation, { indent: 14, size: 9.5, color: MUTED, gap: 6 });
-    else r.doc.y += 5;
+    r.para(answer, main);
+    if (explained) {
+      r.doc.y += 1;
+      r.para(q.explanation, why);
+    }
+    r.doc.y += 8;
   });
 }
 
@@ -527,16 +762,19 @@ function writeMindMap(r: Reviewer, root: MindMapNode): void {
   });
   // Iterative depth-first walk (depth ≤ 5 by schema, but no recursion needed anyway).
   const stack: Array<{ node: MindMapNode; depth: number }> = [{ node: root, depth: 0 }];
-  const marks = ['', '•', '–', '◦', '·'];
   while (stack.length > 0) {
     const { node, depth } = stack.pop()!;
-    if (depth === 0) r.para(node.label, { face: 'semibold', size: 12, gap: 4 });
-    else
+    if (depth === 0) r.para(node.label, { face: 'semibold', size: 13, gap: 4 });
+    else if (depth === 1) {
+      r.doc.y += 5;
+      r.ensure(40);
+      r.para(node.label, { face: 'semibold', gap: 3 });
+    } else
       r.bullet(node.label, {
-        indent: (depth - 1) * 16,
-        mark: marks[depth] ?? '·',
-        size: 10.5,
-        face: depth === 1 ? 'semibold' : 'regular',
+        x: MARGIN.left + (depth - 2) * 16,
+        mark: depth === 2 ? '•' : '–',
+        size: 10,
+        color: depth === 2 ? THEME.ink : THEME.muted,
       });
     for (let i = node.children.length - 1; i >= 0; i--) {
       stack.push({ node: node.children[i]!, depth: depth + 1 });
@@ -553,51 +791,35 @@ function writeOriginalText(r: Reviewer, data: StudyData): void {
   });
   data.pages.forEach((p, i) => {
     if (!p.extractedText.trim()) return;
-    r.subheading(`Page ${i + 1} · ${p.sourceName}`, 11);
-    if (p.confidence !== 'high') {
-      r.para(`Read with ${p.confidence} confidence.`, {
-        face: 'italic',
-        size: 9,
-        color: MUTED,
-        gap: 2,
-      });
-    }
-    for (const seg of p.unclearSegments) {
-      r.para(`Unclear: ${seg}`, { face: 'italic', size: 9, color: MUTED, gap: 2 });
-    }
+    r.ensure(60);
+    r.para(`Page ${i + 1} · ${p.sourceName}`, { face: 'semibold', size: 11, gap: 3 });
+    const aside = { face: 'italic', size: 9, color: THEME.subtle, gap: 2 } as const;
+    if (p.confidence !== 'high') r.para(`Read with ${p.confidence} confidence.`, aside);
+    for (const seg of p.unclearSegments) r.para(`Unclear: ${seg}`, aside);
     r.doc.y += 2;
-    r.para(p.extractedText, { size: 9.5, color: '#222222', gap: 12 });
+    r.para(p.extractedText, { size: SMALL, color: THEME.muted, gap: 16 });
   });
 }
 
 function writeFooters(r: Reviewer, data: StudyData): void {
   const { doc } = r;
   const range = doc.bufferedPageRange();
-  const title = r.clean(data.title).replace(/\s+/g, ' ');
-  const shortTitle = title.length > 70 ? `${title.slice(0, 69)}…` : title;
+  const size = 8.5;
+  const title = r.fit(r.clean(data.title).replace(/\s+/g, ' '), size, CONTENT_WIDTH - 90);
   for (let i = range.start; i < range.start + range.count; i++) {
     doc.switchToPage(i);
     // Writing below the bottom margin would make pdfkit add a page; lift the margin meanwhile.
     const saved = doc.page.margins.bottom;
     doc.page.margins.bottom = 0;
     const y = PAGE.height - 44;
-    r.style('regular', 8.5, SUBTLE);
-    doc.text(shortTitle, MARGIN.left, y, {
-      width: CONTENT_WIDTH - 90,
-      lineBreak: false,
-      ellipsis: true,
-    });
-    doc.text(`${i + 1} / ${range.count}`, MARGIN.left, y, {
-      width: CONTENT_WIDTH,
-      align: 'right',
-      lineBreak: false,
-    });
+    r.label(title, MARGIN.left, y, { size });
+    r.label(`${i + 1} / ${range.count}`, 0, y, { size, right: PAGE.width - MARGIN.right });
     doc.page.margins.bottom = saved;
   }
 }
 
 /**
- * OpenType features switched off for every run of text (D78). Inter's contextual alternates
+ * OpenType features switched off for every run of text (D78). Contextual alternates
  * (`calt`, `rclt`) are by far the most expensive part of fontkit shaping (≈40% of a max-size
  * reviewer's render time) and only change rare glyphs (e.g. "->" drawn as an arrow) — for a
  * reviewer the plain characters are actually more faithful. Kerning and ligatures stay on.
@@ -610,7 +832,7 @@ type LayoutRun = (text: string, features?: unknown) => unknown;
  * pdfkit lays out text through `EmbeddedFont.layoutRun(text, features)` and caches words only
  * when no features are passed, so the features can't go through `doc.text()` options without
  * losing that cache (5× slower). Instead the default feature set of each registered face is
- * changed at the source. Returns how many faces were patched (tests assert 3; if a pdfkit
+ * changed at the source. Returns how many faces were patched (tests check it; if a pdfkit
  * update renames the internals the PDF is still correct, just slower).
  */
 export function applyFastLayout(doc: PDFKit.PDFDocument, faces: readonly string[]): number {
@@ -658,11 +880,9 @@ export async function renderPdf(data: StudyData, options: PdfOptions = {}): Prom
     doc.on('error', reject);
   });
 
-  doc.registerFont('regular', fonts.regular);
-  doc.registerFont('semibold', fonts.semibold);
-  doc.registerFont('italic', fonts.italic);
-  doc.registerFont('math', fonts.math);
-  applyFastLayout(doc, ['regular', 'semibold', 'italic', 'math']);
+  const names = Object.keys(fonts.buffers) as FontName[];
+  for (const name of names) doc.registerFont(name, fonts.buffers[name]);
+  applyFastLayout(doc, names);
 
   const r = new Reviewer(doc, fonts);
   writeHeader(r, data, countLostCharacters(data, fonts.has));

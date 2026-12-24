@@ -160,16 +160,32 @@ describe('PDF reviewer math (D94)', () => {
     expect(text).not.toMatch(/\\frac|\\mathrm|\$\$|\?\?/);
   });
 
-  it('draws symbols Inter lacks with the math face, and plain text in one run', () => {
-    const { inter, has } = loadPdfFonts();
+  it('picks one face per word: Schibsted, else Inter, and the math face for symbols', () => {
+    const fonts = loadPdfFonts();
+    const { site, inter, has } = fonts;
     expect(inter('⇌'.codePointAt(0)!)).toBe(false);
     expect(has('⇌'.codePointAt(0)!)).toBe(true);
-    expect(fontRuns('N₂ + 3H₂ ⇌ 2NH₃', 'regular', inter)).toEqual([
-      { face: 'regular', text: 'N₂ + 3H₂ ' },
-      { face: 'math', text: '⇌' },
-      { face: 'regular', text: ' 2NH₃' },
+    expect(fontRuns('N₂ + 3H₂ ⇌ 2NH₃', 'regular', fonts)).toEqual([
+      { font: 'inter-regular', text: 'N₂ ' },
+      { font: 'regular', text: '+ ' },
+      { font: 'inter-regular', text: '3H₂ ' },
+      { font: 'math', text: '⇌' },
+      { font: 'regular', text: ' ' },
+      { font: 'inter-regular', text: '2NH₃' },
     ]);
-    expect(fontRuns('Ang Niño ay nasa Parañaque', 'italic', inter)).toHaveLength(1);
+    // A symbol on its own still gets the math face (it used to be an empty box).
+    expect(fontRuns('⇌', 'regular', fonts)).toEqual([{ font: 'math', text: '⇌' }]);
+    // Filipino, arrows and fractions are in Schibsted; Cyrillic, Vietnamese and ₱ are not.
+    for (const ch of 'ñÑ→½é—’') expect(site(ch.codePointAt(0)!), ch).toBe(true);
+    for (const ch of 'Жơ₱₂') expect([site(ch.codePointAt(0)!), inter(ch.codePointAt(0)!)], ch).toEqual([false, true]);
+    expect(fontRuns('Ang Niño → Parañaque ½', 'italic', fonts)).toEqual([
+      { font: 'italic', text: 'Ang Niño → Parañaque ½' },
+    ]);
+    // A word is never split between two text faces.
+    expect(fontRuns('Ang phương Клетка ₱500', 'semibold', fonts)).toEqual([
+      { font: 'semibold', text: 'Ang ' },
+      { font: 'inter-semibold', text: 'phương Клетка ₱500' },
+    ]);
   });
 
   it('splits a paragraph into prose and display blocks', () => {
