@@ -157,24 +157,30 @@ export const LINE_HEIGHT = 48;
 const MIN_LINE_WIDTH = 160;
 const MAX_LINE_WIDTH = 2400;
 
-/** One line cut out, straightened and scaled for the reader: BGR planes from -1 to 1. */
-export function cutLine(image: RgbImage, box: TextBox): { data: Float32Array; width: number } {
-  const inner = Math.min(
-    MAX_LINE_WIDTH,
-    Math.max(8, Math.ceil((LINE_HEIGHT * box.w) / Math.max(1, box.h))),
-  );
-  const width = Math.max(MIN_LINE_WIDTH, inner);
-  const out = new Float32Array(3 * LINE_HEIGHT * width);
+/**
+ * A tilted box of the page as a straight picture of `inner` × `height`, on a canvas `width` wide:
+ * colour planes from -1 to 1.
+ */
+export function sampleBox(
+  image: RgbImage,
+  box: TextBox,
+  inner: number,
+  height: number,
+  order: 'rgb' | 'bgr',
+  width = inner,
+): Float32Array {
+  const out = new Float32Array(3 * height * width);
   const [cos, sin] = [Math.cos(box.angle), Math.sin(box.angle)];
   const { data, width: iw, height: ih } = image;
   // Large text is averaged over several samples, or thin strokes get lost.
-  const samples = Math.min(4, Math.max(1, Math.round(box.h / LINE_HEIGHT)));
-  const plane = LINE_HEIGHT * width;
-  for (let row = 0; row < LINE_HEIGHT; row++) {
+  const samples = Math.min(4, Math.max(1, Math.round(Math.max(box.h / height, box.w / inner))));
+  const plane = height * width;
+  const [red, blue] = order === 'rgb' ? [0, 2 * plane] : [2 * plane, 0];
+  for (let row = 0; row < height; row++) {
     for (let col = 0; col < inner; col++) {
       let [r, g, b] = [0, 0, 0];
       for (let sy = 0; sy < samples; sy++) {
-        const v = ((row + (sy + 0.5) / samples) / LINE_HEIGHT - 0.5) * box.h;
+        const v = ((row + (sy + 0.5) / samples) / height - 0.5) * box.h;
         for (let sx = 0; sx < samples; sx++) {
           const u = ((col + (sx + 0.5) / samples) / inner - 0.5) * box.w;
           const x = Math.min(iw - 1.001, Math.max(0, box.cx + u * cos - v * sin - 0.5));
@@ -191,18 +197,35 @@ export function cutLine(image: RgbImage, box: TextBox): { data: Float32Array; wi
       }
       const at = row * width + col;
       const scale = 1 / (samples * samples * 127.5);
-      out[at] = b * scale - 1;
+      out[red + at] = r * scale - 1;
       out[plane + at] = g * scale - 1;
-      out[2 * plane + at] = r * scale - 1;
+      out[blue + at] = b * scale - 1;
     }
   }
-  return { data: out, width };
+  return out;
+}
+
+/** One line cut out, straightened and scaled for the reader. `stretch` makes it wider. */
+export function cutLine(
+  image: RgbImage,
+  box: TextBox,
+  stretch = 1,
+): { data: Float32Array; width: number } {
+  const inner = Math.min(
+    MAX_LINE_WIDTH,
+    Math.max(8, Math.ceil((LINE_HEIGHT * stretch * box.w) / Math.max(1, box.h))),
+  );
+  const width = Math.max(MIN_LINE_WIDTH, inner);
+  return { data: sampleBox(image, box, inner, LINE_HEIGHT, 'bgr', width), width };
 }
 
 export interface ReadWord {
   text: string;
   /** 0–100 */
   confidence: number;
+  /** The step each character was read at, and the first step after the word. */
+  steps?: number[];
+  until?: number;
 }
 
 /** Full-width forms of ordinary signs, which the reader mixes in. */
@@ -218,13 +241,20 @@ export function decodeLine(
   const words: ReadWord[] = [];
   let text = '';
   let scores: number[] = [];
-  const endWord = () => {
+  let steps: number[] = [];
+  const endWord = (until: number) => {
     if (text) {
       // The weakest letter: the average stays high even for words that are read wrong.
-      words.push({ text, confidence: Math.round(Math.min(...scores) * 100) });
+      words.push({
+        text,
+        confidence: Math.round(Math.min(...scores) * 100),
+        steps,
+        until,
+      });
     }
     text = '';
     scores = [];
+    steps = [];
   };
   let previous = 0;
   for (let at = 0; at + classes <= probabilities.length; at += classes) {
@@ -235,14 +265,15 @@ export function decodeLine(
     if (best !== 0 && best !== previous) {
       // 0 is "nothing here"; the class after the last character is the space.
       const character = plainSign(characters[best - 1] ?? ' ');
-      if (/\s/.test(character)) endWord();
+      if (/\s/.test(character)) endWord(at / classes);
       else {
         text += character;
         scores.push(probabilities[at + best]!);
+        steps.push(at / classes);
       }
     }
     previous = best;
   }
-  endWord();
+  endWord(Math.floor(probabilities.length / classes));
   return words;
 }

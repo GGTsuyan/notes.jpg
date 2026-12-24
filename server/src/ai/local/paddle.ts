@@ -1,7 +1,7 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readingOrder } from './layout.js';
-import type { OcrRequest, OcrResponse, PlacedLine } from './ocr-process.js';
+import type { DrawnLink, OcrRequest, OcrResponse, PlacedLine, ReadPage } from './ocr-process.js';
 import type { OcrFn, OcrResult, OcrWord } from './read.js';
 
 /** Running from TypeScript sources (tsx / vitest) rather than the compiled dist? */
@@ -46,6 +46,42 @@ function straighten(lines: readonly PlacedLine[]) {
       y1: y + halfH,
     };
   });
+}
+
+const SIGN = { arrow: '→', both: '↔', line: '—' } as const;
+
+/** "A → B → C" for steps that follow each other, one line for each other link. */
+export function linkLines(links: readonly DrawnLink[]): string[] {
+  const left = [...links];
+  const out: string[] = [];
+  const isStep = (l: DrawnLink) =>
+    l.kind === 'arrow' && links.filter((o) => o.from === l.from).length === 1;
+  while (left.length > 0) {
+    // Start where nothing leads to; in a circle, anywhere.
+    const start = left.find((l) => !links.some((o) => o.to === l.from)) ?? left[0]!;
+    left.splice(left.indexOf(start), 1);
+    let line = `${start.from} ${SIGN[start.kind]} ${start.to}`;
+    let last = start;
+    while (isStep(last)) {
+      const next = left.find((l) => l.from === last.to && isStep(l));
+      if (!next) break;
+      left.splice(left.indexOf(next), 1);
+      line += ` ${SIGN.arrow} ${next.to}`;
+      last = next;
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+/** What the engine found on a page, as text in reading order. */
+export function pageText({ lines, links, parts }: ReadPage): OcrResult {
+  const result = toText(lines);
+  const drawn = [
+    ...linkLines(links),
+    ...(parts.length > 0 ? [`Labels on the drawing: ${parts.join(', ')}`] : []),
+  ];
+  return { ...result, text: [result.text, ...drawn].filter(Boolean).join('\n'), links };
 }
 
 /** The lines the engine found, as text in reading order. */
@@ -102,11 +138,11 @@ export class PaddleSession {
     });
   }
 
-  readonly read: OcrFn = async (image, { signal } = {}) => {
+  readonly read: OcrFn = async (image, { signal, budgetMs } = {}) => {
     signal?.throwIfAborted();
     const child = (this.child ??= this.start());
     const id = this.nextId++;
-    const lines = await new Promise<PlacedLine[]>((resolve, reject) => {
+    const page = await new Promise<ReadPage>((resolve, reject) => {
       const settle = (then: () => void) => {
         child.off('message', onMessage);
         child.off('error', onError);
@@ -117,7 +153,7 @@ export class PaddleSession {
       const onMessage = (message: unknown) => {
         const response = message as OcrResponse;
         if (response.id !== id) return;
-        settle(() => (response.ok ? resolve(response.lines) : reject(new Error(response.message))));
+        settle(() => (response.ok ? resolve(response) : reject(new Error(response.message))));
       };
       const onError = (err: Error) => settle(() => reject(err));
       const onExit = (code: number | null, by: string | null) =>
@@ -127,11 +163,12 @@ export class PaddleSession {
       child.on('error', onError);
       child.on('exit', onExit);
       signal?.addEventListener('abort', onAbort, { once: true });
-      child.send({ id, image } satisfies OcrRequest, (err) => {
+      const request: OcrRequest = { id, image, ...(budgetMs === undefined ? {} : { budgetMs }) };
+      child.send(request, (err) => {
         if (err) onError(err);
       });
     });
-    return toText(lines);
+    return pageText(page);
   };
 
   async close(): Promise<void> {

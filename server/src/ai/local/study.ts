@@ -11,6 +11,8 @@ export interface LocalPage {
   text: string;
   confidence: 'high' | 'medium' | 'low';
   unclearSegments: string[];
+  /** What the arrows of a drawing connect; also told in the text. */
+  links?: readonly { from: string; to: string; kind: 'arrow' | 'both' | 'line' }[];
   /**
    * Why the page has no text: blank, a scan with no text layer, an error while reading it, or no
    * time left to read it.

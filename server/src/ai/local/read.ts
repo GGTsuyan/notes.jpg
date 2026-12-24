@@ -8,6 +8,7 @@ import sharp from 'sharp';
 import type { Worker } from 'tesseract.js';
 import type { PreparedFile } from '../../upload/prepare.js';
 import { keepAutoRead, lostText, type OcrLine } from './layout.js';
+import type { DrawnLink } from './ocr-process.js';
 import type { LocalPage } from './study.js';
 
 const require = createRequire(import.meta.url);
@@ -40,9 +41,13 @@ export interface OcrResult {
   words: OcrWord[];
   /** Words below this confidence become [unclear] (default: Tesseract's scale). */
   unclearBelow?: number;
+  /** What the arrows of a drawing connect; also told in the text. */
+  links?: DrawnLink[];
 }
 export interface OcrOptions {
   signal?: AbortSignal;
+  /** This page's share of the time: what goes beyond plain reading has to fit in it. */
+  budgetMs?: number;
   /** Asked before a page is read a second time, with how long the first read took (default: yes). */
   maySecondRead?: (readMs: number) => boolean;
 }
@@ -312,16 +317,17 @@ export async function readFiles(
   const addPicture = async (pageNumber: number, image: Buffer, picturesLeft: number) => {
     try {
       if (timeUp?.aborted) throw timeUp.reason;
-      const graded = gradeOcr(
-        await ocr(image, {
-          ...(stop ? { signal: stop } : {}),
-          // Only when every page after this one can still be read once.
-          maySecondRead: (readMs) => readMs * picturesLeft < timeLeft(),
-        }),
-      );
+      const result = await ocr(image, {
+        ...(stop ? { signal: stop } : {}),
+        budgetMs: timeLeft() / Math.max(1, picturesLeft),
+        // Only when every page after this one can still be read once.
+        maySecondRead: (readMs) => readMs * picturesLeft < timeLeft(),
+      });
+      const graded = gradeOcr(result);
       pages.push({
         pageNumber,
         ...graded,
+        ...(result.links?.length ? { links: result.links } : {}),
         ...(graded.text ? {} : { problem: 'blank_page' as const }),
       });
       answered = true;
