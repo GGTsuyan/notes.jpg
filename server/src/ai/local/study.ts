@@ -32,35 +32,6 @@ export const BACKUP_NOTICE =
 
 /** A line that is only a formula. */
 const FORMULA = /^\$[^$]+\$$/;
-/** A line that says what a letter is: "x = 6". */
-const RESULT = /^\$[a-z]=-?(?:[\d.,]+|\\frac\{-?\d+\}\{\d+\})\$$/;
-
-/**
- * Worked solutions: equations under each other with one unknown, down to "x = 6". A list of
- * different formulas has more letters, so it is not one.
- */
-export function solutionsIn(lines: readonly string[]): string[][] {
-  const found: string[][] = [];
-  let steps: string[] = [];
-  let unknown = '';
-  lines.forEach((line, i) => {
-    const letters = line.replace(/\\[A-Za-z]+/g, '').match(/[A-Za-z]/g) ?? [];
-    const letter = new Set(letters).size === 1 ? letters[0]! : '';
-    if (!FORMULA.test(line) || !line.includes('=') || !letter) {
-      steps = [];
-      return;
-    }
-    if (letter !== unknown) steps = [];
-    unknown = letter;
-    steps.push(line);
-    // "x = 12/2" can still be followed by "x = 6".
-    if (!RESULT.test(line) || RESULT.test(lines[i + 1] ?? '')) return;
-    if (steps.length >= 2) found.push(steps);
-    steps = [];
-  });
-  return found;
-}
-
 interface Section {
   title: string;
   lines: string[];
@@ -373,20 +344,6 @@ export function buildLocalExtraction({
       if (card) flashcards.push({ ...card, topicKey });
     }
   }
-  const steps: { question: string; right: string; others: string[]; topicKey: string }[] = [];
-  for (const { topicKey, facts } of parts) {
-    for (const solution of solutionsIn(facts)) {
-      const [first, last] = [solution[0]!, solution.at(-1)!];
-      flashcards.push({ front: `Solve for $${last[1]}$: ${first}`, back: last, topicKey });
-      if (solution.length < 3) continue;
-      for (const [i, step] of solution.slice(0, -1).entries()) {
-        const right = solution[i + 1]!;
-        const question = `Solving ${first}: what comes after ${step}?`;
-        flashcards.push({ front: question, back: right, topicKey });
-        steps.push({ question, right, others: solution.filter((x) => x !== step), topicKey });
-      }
-    }
-  }
   for (const { topicKey, facts } of parts) {
     for (const fact of facts.flatMap(sentences)) {
       if (flashcards.length >= 100) break;
@@ -435,9 +392,6 @@ export function buildLocalExtraction({
       `Your notes say: ${short(d.term, 80)} — ${said}`,
       d.topicKey,
     );
-  }
-  for (const s of steps) {
-    ask(s.question, s.right, s.others, `Your notes show: ${s.right}`, s.topicKey);
   }
   const labels = [...new Set(links.flatMap((l) => [l.from, l.to]))];
   for (const l of links) {

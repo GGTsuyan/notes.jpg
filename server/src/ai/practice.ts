@@ -1,5 +1,5 @@
 import { LIMITS, type StudyData } from '@notes-jpg/shared';
-import { blankOut, choicesFor, DOES, lowerFirst } from './questions.js';
+import { blankOut, choicesFor, DOES, lowerFirst, solutionsIn } from './questions.js';
 
 /** More would only be a pile nobody gets through, and slow a phone down. */
 const MAX_CARDS = 150;
@@ -99,6 +99,34 @@ export function withMorePractice(data: StudyData): StudyData {
       `Your notes say: ${d.term} — ${d.definition}`,
       d.topicId,
     );
+  }
+
+  // Worked solutions, from the pages: readers rarely ask about each step.
+  const only = data.topics.length === 1 ? data.topics[0]!.id : undefined;
+  for (const page of data.pages) {
+    const lines = page.extractedText
+      .split('\n')
+      // "$$2x = 12$$", "1) $2x = 12$" and "$2x=12$" are the same step.
+      .map((l) =>
+        l
+          .trim()
+          .replace(/^\d+[.)]\s*/, '')
+          .replaceAll('$$', '$'),
+      )
+      .map((l) => (/^\$[^$]+\$$/.test(l) ? l.replace(/(?<!\\[A-Za-z]+)\s+/g, '') : l))
+      .filter(Boolean);
+    for (const solution of solutionsIn(lines)) {
+      const [first, last] = [solution[0]!, solution.at(-1)!];
+      addCard(`Solve for $${last[1]}$: ${first}`, last, only);
+      if (solution.length < 3) continue;
+      for (const [i, step] of solution.slice(0, -1).entries()) {
+        const right = solution[i + 1]!;
+        const question = `Solving ${first}: what comes after ${step}?`;
+        const others = solution.filter((x) => x !== step);
+        addCard(question, right, only);
+        addQuestion(question, right, others, `Your notes show: ${right}`, only);
+      }
+    }
   }
 
   const terms = definitions.map((d) => d.term);

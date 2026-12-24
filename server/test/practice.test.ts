@@ -95,4 +95,23 @@ describe('withMorePractice', () => {
     const none = make({ pages: [], topics: [] });
     expect(withMorePractice(none)).toEqual(none);
   });
+
+  it('asks for each step of a worked solution, not of a list of formulas', () => {
+    const extractedText =
+      'Solving for x\n\n$2x + 5 = 17$\n\n$$2x=12$$\n$x=\\frac{12}{2}$\n3) $x=6$\nPhysics\n$F=ma$\n$P=mgh$\n$m=4$';
+    const { flashcards, quiz } = withMorePractice(
+      make({ pages: [{ ...base.pages[0], extractedText }], topics: [] }),
+    );
+    expect(flashcards.map((c) => [c.front, c.back])).toEqual([
+      ['Solve for $x$: $2x+5=17$', '$x=6$'],
+      ['Solving $2x+5=17$: what comes after $2x+5=17$?', '$2x=12$'],
+      ['Solving $2x+5=17$: what comes after $2x=12$?', '$x=\\frac{12}{2}$'],
+      ['Solving $2x+5=17$: what comes after $x=\\frac{12}{2}$?', '$x=6$'],
+    ]);
+    expect(quiz.map((q) => q.choices[q.answerIndex])).toEqual([
+      '$2x=12$',
+      '$x=\\frac{12}{2}$',
+      '$x=6$',
+    ]);
+  });
 });

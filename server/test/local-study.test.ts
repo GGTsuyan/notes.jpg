@@ -113,21 +113,6 @@ Lack: demand is larger than supply`,
       'Name the labels on the drawing in “Physics”.',
     ]);
   });
-
-  it('asks for each step of a worked solution, not of a list of formulas', () => {
-    const { flashcards, quiz } = study(
-      'Solving for x\n$2x+5=17$\n$2x=12$\n$x=\\frac{12}{2}$\n$x=6$\nPhysics\n$F=ma$\n$P=mgh$\n$m=4$',
-    );
-    const about = flashcards.filter((c) => /^Solv/.test(c.front));
-    expect(about.map((c) => [c.front, c.back])).toEqual([
-      ['Solve for $x$: $2x+5=17$', '$x=6$'],
-      ['Solving $2x+5=17$: what comes after $2x+5=17$?', '$2x=12$'],
-      ['Solving $2x+5=17$: what comes after $2x=12$?', '$x=\\frac{12}{2}$'],
-      ['Solving $2x+5=17$: what comes after $x=\\frac{12}{2}$?', '$x=6$'],
-    ]);
-    expect(quiz).toHaveLength(3);
-    for (const q of quiz) expect(about.map((c) => c.back)).toContain(q.choices[q.answerIndex]);
-  });
 });
 
 describe('linkLines', () => {

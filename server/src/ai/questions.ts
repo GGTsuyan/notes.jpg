@@ -46,3 +46,34 @@ export function choicesFor(question: string, right: string, others: readonly str
   choices.splice(answerIndex, 0, right);
   return { choices, answerIndex };
 }
+
+/** A line that is only a formula. */
+const FORMULA = /^\$[^$]+\$$/;
+/** A line that says what a letter is: "x = 6". */
+const RESULT = /^\$[a-z]=-?(?:[\d.,]+|\\frac\{-?\d+\}\{\d+\})\$$/;
+
+/**
+ * Worked solutions: equations under each other with one unknown, down to "x = 6". A list of
+ * different formulas has more letters, so it is not one.
+ */
+export function solutionsIn(lines: readonly string[]): string[][] {
+  const found: string[][] = [];
+  let steps: string[] = [];
+  let unknown = '';
+  lines.forEach((line, i) => {
+    const letters = line.replace(/\\[A-Za-z]+/g, '').match(/[A-Za-z]/g) ?? [];
+    const letter = new Set(letters).size === 1 ? letters[0]! : '';
+    if (!FORMULA.test(line) || !line.includes('=') || !letter) {
+      steps = [];
+      return;
+    }
+    if (letter !== unknown) steps = [];
+    unknown = letter;
+    steps.push(line);
+    // "x = 12/2" can still be followed by "x = 6".
+    if (!RESULT.test(line) || RESULT.test(lines[i + 1] ?? '')) return;
+    if (steps.length >= 2) found.push(steps);
+    steps = [];
+  });
+  return found;
+}
