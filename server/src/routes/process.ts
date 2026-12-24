@@ -15,6 +15,7 @@ import {
 } from '../middleware/limits.js';
 import { createUploadMiddleware } from '../middleware/upload.js';
 import { AiOutputError, normalizeStudyData } from '../ai/normalize.js';
+import { withMorePractice } from '../ai/practice.js';
 import { Turns } from '../ai/local/turns.js';
 import { AiProviderError, type AiProvider } from '../ai/provider.js';
 import { WaitingLine, type Visit } from '../queue.js';
@@ -271,7 +272,9 @@ export function processRouter(deps: ProcessRouteDeps): Router {
         }
 
         try {
-          const data = normalizeStudyData(raw, { pages: prepared.pages, now: deps.now() });
+          const data = withMorePractice(
+            normalizeStudyData(raw, { pages: prepared.pages, now: deps.now() }),
+          );
           logger.info(
             `[process] ${prepared.pages.length} page(s) read in ${Date.now() - started} ms ` +
               `(${data.topics.length} topics, ${data.flashcards.length} cards, ${data.quiz.length} questions)`,

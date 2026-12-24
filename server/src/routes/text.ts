@@ -1,6 +1,7 @@
 import { LIMITS } from '@notes-jpg/shared';
 import { Router } from 'express';
 import { z } from 'zod';
+import { withMorePractice } from '../ai/practice.js';
 import { buildLocalExtraction, type LocalPage } from '../ai/local/study.js';
 import { normalizeStudyData } from '../ai/normalize.js';
 import type { Config } from '../config.js';
@@ -80,7 +81,7 @@ export function textRouter({ config, now, rateLimitStore }: TextRouteDeps): Rout
     const raw = buildLocalExtraction({ pages, fallbackTitle, notice: null });
     res
       .set('Cache-Control', 'no-store')
-      .json({ data: normalizeStudyData(raw, { pages: expected, now: now() }) });
+      .json({ data: withMorePractice(normalizeStudyData(raw, { pages: expected, now: now() })) });
   });
 
   return router;

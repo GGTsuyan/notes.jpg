@@ -51,8 +51,8 @@ describe('steps around the models', () => {
     const probabilities = new Float32Array(steps.length * 5).fill(0.01);
     steps.forEach((c, i) => (probabilities[i * 5 + c] = i === 6 ? 0.4 : 0.9));
     expect(decodeLine(probabilities, 5, characters)).toEqual([
-      { text: 'aab', confidence: 90 },
-      { text: 'b:', confidence: 40 },
+      { text: 'aab', confidence: 90, steps: [0, 3, 4], until: 5 },
+      { text: 'b:', confidence: 40, steps: [6, 7], until: 8 },
     ]);
   });
 });

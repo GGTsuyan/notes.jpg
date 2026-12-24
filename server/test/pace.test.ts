@@ -100,6 +100,12 @@ describe('pacing per model', () => {
     expect(group.opensInMs(1)).toBe(0);
     b.take();
     expect([1, 2, 3].map((n) => group.opensInMs(n))).toEqual([50_000, 60_000, 110_000]);
+    // Early in a busy time few requests were sent: all the room counts for each minute after.
+    const fresh = new ModelPace(12, () => now);
+    fresh.take();
+    expect([11, 12, 13, 24].map((n) => new PaceGroup([fresh]).opensInMs(n))).toEqual([
+      0, 60_000, 60_000, 120_000,
+    ]);
     a.rest(1_000);
     b.rest(1_000);
     expect(group.room()).toBe(Infinity); // nothing to pace: the next readers have the turn

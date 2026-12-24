@@ -29,8 +29,8 @@ STUDY MATERIAL — grounded only in the notes
 - Use ONLY facts that appear in the notes. Do not add outside knowledge, examples, dates, numbers or names that are not written there. If the notes are thin, produce less. Never invent content to fill a quota. Leave [unclear] parts out of study material.
 - topics: group the notes into their main topics (usually 1–8). Each has a short unique key ("t1", "t2", …), a title, a 2–5 sentence summary and the key points as short statements.
 - definitions: only terms the notes define or clearly explain (term + definition in the notes' words). Link with topicKey.
-- flashcards: about 2–4 per substantive topic (at most 40 in total). Front = question or cue, back = concise answer from the notes.
-- quiz: multiple choice, about 1–3 per topic (at most 20 in total). Exactly 4 distinct choices, one correct answer at answerIndex (0-based), plausible distractors that are clearly wrong according to the notes, and a one or two sentence explanation pointing to the notes. Vary the position of the correct answer.
+- flashcards: as many as the notes support: one for every term, fact, date, step and formula worth remembering (at most 60 in total). Front = question or cue, back = concise answer from the notes.
+- quiz: multiple choice, as many as the notes support: ask about every main point of every topic (at most 30 in total). Exactly 4 distinct choices, one correct answer at answerIndex (0-based), plausible distractors that are clearly wrong according to the notes, and a one or two sentence explanation pointing to the notes. Vary the position of the correct answer.
 - mindMap: a flat list of nodes forming one tree. Exactly one root (parentKey null) labelled with the main subject; children are topics, grandchildren key ideas. At most 4 levels deep and about 40 nodes. Labels are a few words.
 - If no page contains readable study notes, return empty topics/definitions/flashcards/quiz, a single root mind map node, and explain in warnings.
 

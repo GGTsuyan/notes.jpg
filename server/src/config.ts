@@ -101,7 +101,7 @@ const EnvSchema = z.object({
   /** Concurrency caps (memory protection, D80). */
   AI_CONCURRENCY: intInRange(1, 32, 6),
   /** Declared MB of all uploads being read at once; one upload alone is always accepted. */
-  AI_TOTAL_UPLOAD_MB: intInRange(1, 2_000, 100),
+  AI_TOTAL_UPLOAD_MB: intInRange(1, 2_000, 25),
   /** People who can wait in line for a read (D108). */
   LINE_MAX: intInRange(1, 10_000, 200),
   IMPORT_CONCURRENCY: intInRange(1, 32, 2),

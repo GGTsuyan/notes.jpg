@@ -19,6 +19,11 @@
 - **Handwriting accuracy.** The AI reads photos; it can misread messy handwriting, skip text or mark parts as
   [unclear]. Always check the text before studying. Cut-off page edges lose information (a real test with
   numbers clipped at the left edge came back with the wrong item numbers).
+- **The built-in reader** takes over when the outside readers are unavailable. It follows rules and is not a language
+  model: it reads text, formulas and the arrows between labels, but does not understand a topic, a picture or a
+  graph, and very messy handwriting still comes out mostly wrong. On the free server a page takes it about 45 seconds,
+  and it reads one upload at a time; everybody else sees their place in line.
+- **Busy times.** Everybody waits in one line. With about 100 people at once the last one waits around three minutes.
 - **Chat apps destroy the extra layers.** WhatsApp, Messenger, Telegram "photo" mode, Instagram and many email
   clients recompress images. That removes the hidden study layers inside a notes.jpg. Send it as a **file /
   document**, or put it in a cloud drive.

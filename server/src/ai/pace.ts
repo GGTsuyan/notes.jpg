@@ -68,8 +68,11 @@ export class PaceGroup {
     const room = this.room();
     if (nth <= room) return 0;
     const openings = usable.flatMap((p) => p.openings()).sort((a, b) => a - b);
-    if (openings.length === 0) return 0;
+    const perMinute = room + openings.length;
+    if (perMinute === 0) return 0;
     const index = nth - room - 1;
-    return openings[index % openings.length]! + Math.floor(index / openings.length) * WINDOW_MS;
+    // What can still be sent now opens again a minute later.
+    const first = openings[index % perMinute] ?? WINDOW_MS;
+    return first + Math.floor(index / perMinute) * WINDOW_MS;
   }
 }

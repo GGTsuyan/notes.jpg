@@ -32,6 +32,7 @@ export const JSON_SHAPE = `Return ONE JSON object with exactly these keys (examp
 "mindMap":[{"key":"m1","label":"…","parentKey":null}]}
 - confidence is "high", "medium" or "low". warning code is one of: ${WARNING_CODES.join(', ')}.
 - pageNumber in warnings may be null. topicKey may be null. Exactly one mindMap node has parentKey null.
+- Keep the answer short enough to finish: at most 40 flashcards and 20 quiz questions.
 - Use empty arrays when there is nothing to put in a list. No markdown, no code fences, no text outside the JSON.`;
 
 export interface CloudflareProviderOptions {

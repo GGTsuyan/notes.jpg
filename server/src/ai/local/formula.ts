@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import * as ort from 'onnxruntime-node';
 import { eachPixelIn, median, type Ink } from './ink.js';
 import { sampleBox, type RgbImage, type TextBox } from './ocr-image.js';
-import { editDistance, type Dictionary } from './words.js';
+import { type Dictionary } from './words.js';
 
 /**
  * Formulas (D112). The line reader reads "F = ma", but not a fraction or a root: those are
@@ -33,7 +33,13 @@ export function hasWords(text: string, { english, filipino }: Dictionary): boole
     const lower = w.toLowerCase();
     return !FUNCTIONS.has(lower) && ((english.get(lower) ?? 9) <= 5 || filipino.has(lower));
   });
-  return known.some((w) => w.length >= 4) || known.length >= 2 || words.some((w) => w.length > 6);
+  return (
+    known.some((w) => w.length >= 4) ||
+    known.length >= 2 ||
+    words.some((w) => w.length > 6) ||
+    // A short word on its own: a label, not a product of letters.
+    (known.length === 1 && known[0] === text.replace(/[.,:;]$/, '').trim())
+  );
 }
 
 export function looksLikeFormula(text: string, dictionary: Dictionary): boolean {
@@ -82,7 +88,14 @@ export function findFormulas(
     if (near.some((i) => wordy[i])) continue;
     if (!inkBeside(ink, bar, height, tilt, -1) || !inkBeside(ink, bar, height, tilt, 1)) continue;
     const v = (bar.v0 + bar.v1) / 2;
-    const own: Rect = { ...bar, v0: v - 0.95 * height, v1: v + 0.95 * height };
+    const middles = near.map((i) => (rects[i]!.v0 + rects[i]!.v1) / 2);
+    // The line reader missed a side: leave room for it.
+    const room = (seen: boolean) => (seen ? 0.5 : 0.95) * height;
+    const own: Rect = {
+      ...bar,
+      v0: v - room(middles.some((m) => m < v - 0.3 * height)),
+      v1: v + room(middles.some((m) => m > v + 0.3 * height)),
+    };
     spots.push({ rect: near.reduce((r, i) => join(r, rects[i]!), own), stacked: true });
   }
   lines.forEach((line, i) => {
@@ -238,10 +251,10 @@ export function tidyFormula(latex: string, seen: string): string | null {
     .replace(/\\rightarrow/g, '\\to');
   // Spaces only matter after a command: "\sin x".
   s = s
-    .replace(/\s+/g, ' ')
-    .replace(/(\\[A-Za-z]+) (?=[A-Za-z])/g, '$1\u0000')
+    .replace(/[\s~]+/g, ' ')
+    .replace(/(\\[A-Za-z]+) (?=[A-Za-z])/g, '$1~')
     .replace(/ /g, '')
-    .replace(/\u0000/g, ' ')
+    .replace(/~/g, ' ')
     .trim();
   // The picture is squeezed into a square, so the size of a letter is lost: the line reader knows.
   const has = (c: string) => seen.includes(c);
@@ -313,6 +326,12 @@ function unwrap(text: string, command: RegExp): string {
 
 function isFormula(s: string): boolean {
   if (s.length < 3 || s.length > 400 || !/[A-Za-z0-9]/.test(s) || /[$#%]/.test(s)) return false;
+  if (
+    /\\fbox|\\begin\{(?:matrix|array|aligned)\}|(?<!\\frac\{[^{}]*\}|\^)\{\}|\\frac\{[^{}]*\}\{\}/.test(
+      s,
+    )
+  )
+    return false;
   let depth = 0;
   for (const c of s) {
     if (c === '{') depth += 1;
@@ -352,12 +371,6 @@ export function plainFormula(text: string): string | null {
   if (!isFormula(s)) return null;
   return s.replace(/−/g, '-').replace(/(?<![A-Za-z])(sin|cos|tan|log|ln)(?=\()/g, '\\$1');
 }
-
-/** How alike two readings of a formula are, 0 to 1. */
-export const likeness = (a: string, b: string) => {
-  const most = Math.max(a.length, b.length, 1);
-  return 1 - editDistance(a, b, most) / most;
-};
 
 const EDGE = 384;
 const MAX_TOKENS = 220;

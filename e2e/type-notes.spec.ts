@@ -52,6 +52,6 @@ test('every reader fails → type the text → study set with the original pages
     });
   await expect.poll(draft).toEqual({
     pages: ['notes-page.png', 'notes-2-pages.pdf (page 1)', 'notes-2-pages.pdf (page 2)'],
-    questions: 4,
+    questions: 8,
   });
 });

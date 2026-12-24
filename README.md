@@ -133,18 +133,22 @@ and `.env` (repo root, then `server/`). Precedence: **real environment > `.env.l
 | `MAX_IMPORT_MB` | `40` | Max size of one file opened with “Open a notes.jpg file” (`/api/import`, 1–200) |
 | `DAILY_QUOTA` | `200` | Global daily cap on AI processing requests (in memory, resets at UTC midnight) |
 | `MAX_UPLOAD_MB` | `50` | Total MB of one `/api/process` upload and of the originals sent with one zip/jpg export (checked before reading) |
-| `RATE_LIMIT_PER_MIN` | `10` | Per-IP `/api/process` requests per minute |
-| `AI_PER_IP_PER_DAY` | `50` | Per-IP successful `/api/process` reads per day (fair share of `DAILY_QUOTA`) |
+| `RATE_LIMIT_PER_MIN` | `40` | Per-IP `/api/process` requests per minute |
+| `AI_PER_IP_PER_DAY` | `60` | Per-IP successful `/api/process` reads per day (fair share of `DAILY_QUOTA`) |
 | `RATE_LIMIT_IMPORT_PER_MIN` | `10` | Per-IP `/api/import` requests per minute |
 | `RATE_LIMIT_EXPORT_PER_MIN` | `30` | Per-IP html/pdf/docx exports per minute |
 | `RATE_LIMIT_BUILD_PER_MIN` | `10` | Per-IP zip/jpg (package/notes.jpg) exports per minute |
-| `AI_CONCURRENCY` | `2` | `/api/process` requests handled at once (more → 503 `SERVER_BUSY`) |
-| `IMPORT_CONCURRENCY` | `2` | `/api/import` requests at once (2 more may wait) |
+| `AI_CONCURRENCY` | `6` | Uploads read at once; everybody else waits in line (D108) |
+| `AI_TOTAL_UPLOAD_MB` | `25` | Declared MB of all uploads read at once (memory); one upload alone is always accepted |
+| `LINE_MAX` | `200` | People who can wait in line; more get 503 `SERVER_BUSY` |
+| `GEMINI_PER_MINUTE` | `12` | Requests per minute to each Gemini model; a full model is skipped (D109) |
+| `IMPORT_CONCURRENCY` | `2` | `/api/import` requests at once |
+| `IMPORT_QUEUE` | `20` | Opened files that may wait (more → 503 `SERVER_BUSY`) |
 | `EXPORT_CONCURRENCY` | `1` | Export builds at once = worker threads |
-| `EXPORT_QUEUE` | `4` | Export requests that may wait for a builder (more → 503 `SERVER_BUSY`) |
+| `EXPORT_QUEUE` | `20` | Export requests that may wait for a builder (more → 503 `SERVER_BUSY`) |
 | `EXPORT_TIMEOUT_MS` | `60000` | A build taking longer is stopped → 503 `EXPORT_TIMEOUT` |
 | `EXPORT_WORKERS` | `true` | `false` builds on the main thread (not recommended: blocks other requests) |
-| `HEADERS_TIMEOUT_MS` / `REQUEST_TIMEOUT_MS` | `20000` / `300000` | Slow-client protection (headers / whole request incl. upload) |
+| `HEADERS_TIMEOUT_MS` / `REQUEST_TIMEOUT_MS` | `20000` / `900000` | Slow-client protection (headers / whole request incl. upload) |
 | `TRUST_PROXY` | `1` in production, else `false` | Express `trust proxy`: `true`, `false`, a hop count or addresses (`loopback, 10.0.0.0/8`). Needed for per-IP limits behind a host's proxy |
 | `CLIENT_DIST` | `client/dist` | Built client the server serves (skipped if missing) |
 

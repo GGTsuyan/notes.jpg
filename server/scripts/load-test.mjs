@@ -125,7 +125,13 @@ let died = null;
 server.on('exit', (code, signal) => (died = `${code ?? signal}`));
 for (const s of [server.stdout, server.stderr]) s.on('data', (d) => log.push(String(d)));
 for (let i = 0; ; i++) {
-  if (await fetch(`${base}/api/health`).then((r) => r.ok, () => false)) break;
+  if (
+    await fetch(`${base}/api/health`).then(
+      (r) => r.ok,
+      () => false,
+    )
+  )
+    break;
   if (i > 600 || died) throw new Error(`server did not start: ${log.join('')}`);
   await sleep(200);
 }
@@ -228,7 +234,10 @@ const started = performance.now();
 const slowestHealth = { ms: 0 };
 const pulse = setInterval(async () => {
   const t = performance.now();
-  await fetch(`${base}/api/health`).then((r) => r.arrayBuffer(), () => undefined);
+  await fetch(`${base}/api/health`).then(
+    (r) => r.arrayBuffer(),
+    () => undefined,
+  );
   slowestHealth.ms = Math.max(slowestHealth.ms, Math.round(performance.now() - t));
 }, 1_000);
 const [seen, files] = await Promise.all([
@@ -255,7 +264,6 @@ console.info(
       exports: files,
       google,
       peakMB: Math.round(readFile('memory.max_usage_in_bytes') / 1048576),
-      // Without the file cache, which the system takes back when needed.
       serverDied: died,
       slowestHealthMs: slowestHealth.ms,
       ranFor: Math.round((performance.now() - started) / 1000),
@@ -264,7 +272,8 @@ console.info(
     1,
   ),
 );
-if (log.some((l) => /failed unexpectedly|Unhandled/.test(l))) console.info(log.join('').slice(-1500));
+if (log.some((l) => /failed unexpectedly|Unhandled/.test(l)))
+  console.info(log.join('').slice(-1500));
 server.kill('SIGTERM');
 await Promise.race([new Promise((r) => server.once('exit', r)), sleep(6_000)]);
 server.kill('SIGKILL');

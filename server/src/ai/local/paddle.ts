@@ -1,7 +1,8 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readingOrder } from './layout.js';
-import type { DrawnLink, OcrRequest, OcrResponse, PlacedLine, ReadPage } from './ocr-process.js';
+import { linkLines, PARTS_LABEL } from './links.js';
+import type { OcrRequest, OcrResponse, PlacedLine, ReadPage } from './ocr-process.js';
 import type { OcrFn, OcrResult, OcrWord } from './read.js';
 
 /** Running from TypeScript sources (tsx / vitest) rather than the compiled dist? */
@@ -48,38 +49,12 @@ function straighten(lines: readonly PlacedLine[]) {
   });
 }
 
-const SIGN = { arrow: '→', both: '↔', line: '—' } as const;
-
-/** "A → B → C" for steps that follow each other, one line for each other link. */
-export function linkLines(links: readonly DrawnLink[]): string[] {
-  const left = [...links];
-  const out: string[] = [];
-  const isStep = (l: DrawnLink) =>
-    l.kind === 'arrow' && links.filter((o) => o.from === l.from).length === 1;
-  while (left.length > 0) {
-    // Start where nothing leads to; in a circle, anywhere.
-    const start = left.find((l) => !links.some((o) => o.to === l.from)) ?? left[0]!;
-    left.splice(left.indexOf(start), 1);
-    let line = `${start.from} ${SIGN[start.kind]} ${start.to}`;
-    let last = start;
-    while (isStep(last)) {
-      const next = left.find((l) => l.from === last.to && isStep(l));
-      if (!next) break;
-      left.splice(left.indexOf(next), 1);
-      line += ` ${SIGN.arrow} ${next.to}`;
-      last = next;
-    }
-    out.push(line);
-  }
-  return out;
-}
-
 /** What the engine found on a page, as text in reading order. */
 export function pageText({ lines, links, parts }: ReadPage): OcrResult {
   const result = toText(lines);
   const drawn = [
     ...linkLines(links),
-    ...(parts.length > 0 ? [`Labels on the drawing: ${parts.join(', ')}`] : []),
+    ...(parts.length > 0 ? [`${PARTS_LABEL}: ${parts.join(', ')}`] : []),
   ];
   return { ...result, text: [result.text, ...drawn].filter(Boolean).join('\n'), links };
 }

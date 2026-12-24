@@ -43,7 +43,7 @@ export default tseslint.config(
       'client/vite.config.ts',
       'playwright.config.ts',
       'e2e/**/*.ts',
-      'server/scripts/**/*.js',
+      'server/scripts/**/*.{js,mjs}',
       'scripts/**/*.mjs',
       'docs/spikes/**/*.mjs',
     ],

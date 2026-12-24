@@ -40,7 +40,7 @@ describe('POST /api/text', () => {
       ['empty.png', ''],
     ]);
     expect(data.definitions.map((d) => d.term)).toEqual(['Cell', 'Nucleus', 'Ribosome', 'Vacuole']);
-    expect(data.quiz).toHaveLength(4);
+    expect(data.quiz).toHaveLength(8);
     expect(data.warnings).toEqual([]);
     expect(t.provider.calls).toHaveLength(0);
     expect(t.quota.remaining()).toBe(5);

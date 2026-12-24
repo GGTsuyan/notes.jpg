@@ -35,8 +35,10 @@ services:
       - key: MAX_FILES
         value: "5"
       - key: EXPORT_QUEUE
-        value: "2"
+        value: "20"
       - key: DAILY_QUOTA
         value: "400"
       - key: AI_PER_IP_PER_DAY
-        value: "10"
+        value: "60"
+      - key: RATE_LIMIT_PER_MIN
+        value: "40"

@@ -26,10 +26,11 @@ in DECISIONS.md (D7, D11, D43–D56, D65–D75, D76–D84).
 ### API abuse and resource exhaustion
 | Threat | Mitigation | Test |
 |---|---|---|
-| Draining the AI quota | Global `DAILY_QUOTA` (429 `QUOTA_EXCEEDED`, `Retry-After` until UTC midnight); per-IP `RATE_LIMIT_PER_MIN` (10) and per-IP `AI_PER_IP_PER_DAY` (50, successful reads only); quota and key checked **before** the upload is read; notes.jpg uploads refused before AI (415 `IS_EXPORT`); import router has no provider/quota by construction | `limits.test.ts`, `process-route.test.ts`, `import.test.ts` |
-| CPU exhaustion via exports (a max-size notes.jpg is ~8 s of CPU) | Separate per-IP budgets: html/pdf/docx `RATE_LIMIT_EXPORT_PER_MIN` (30), zip/jpg `RATE_LIMIT_BUILD_PER_MIN` (10); builds run in worker threads (`EXPORT_CONCURRENCY`, default 1) with a bounded queue (`EXPORT_QUEUE` 4 → 503 `SERVER_BUSY` + `Retry-After`), a per-build timeout (`EXPORT_TIMEOUT_MS`, worker terminated → 503 `EXPORT_TIMEOUT`) and cancellation when the client disconnects | `limits.test.ts` (health stays < 1 s during a max-size build) |
-| Memory exhaustion (several 50 MB uploads at once) | Multer memory storage with per-file, count, field, part and header limits on every route; declared `Content-Length` checked before reading (413); total originals per export ≤ `MAX_UPLOAD_MB`; concurrency gates taken **before** the body is read (`AI_CONCURRENCY` 2, `IMPORT_CONCURRENCY` 2, exports 1+4); worker heap capped (384 MB, an OOM fails only that build → 413); buffers dropped in `finally` | `limits.test.ts` |
-| Slow clients (slowloris-style) | `headersTimeout` 20 s, `requestTimeout` 300 s, socket idle timeout (AI/export timeout + 30 s; 2 × AI timeout + 120 s on `/api/process` once the upload has arrived, D96), `keepAliveTimeout` 5 s, `maxHeadersCount` 100 | `limits.test.ts` |
+| Draining the AI quota | Global `DAILY_QUOTA` (429 `QUOTA_EXCEEDED`, `Retry-After` until UTC midnight); per-IP `RATE_LIMIT_PER_MIN` (40) and per-IP `AI_PER_IP_PER_DAY` (60, successful reads only); quota and key checked **before** the upload is read; notes.jpg uploads refused before AI (415 `IS_EXPORT`); import router has no provider/quota by construction | `limits.test.ts`, `process-route.test.ts`, `import.test.ts` |
+| CPU exhaustion via exports (a max-size notes.jpg is ~8 s of CPU) | Separate per-IP budgets: html/pdf/docx `RATE_LIMIT_EXPORT_PER_MIN` (30), zip/jpg `RATE_LIMIT_BUILD_PER_MIN` (10); builds run in worker threads (`EXPORT_CONCURRENCY`, default 1) with a bounded queue (`EXPORT_QUEUE` 20 → 503 `SERVER_BUSY` + `Retry-After`), a per-build timeout (`EXPORT_TIMEOUT_MS`, worker terminated → 503 `EXPORT_TIMEOUT`) and cancellation when the client disconnects | `limits.test.ts` (health stays < 1 s during a max-size build) |
+| Memory exhaustion (several 50 MB uploads at once) | Multer memory storage with per-file, count, field, part and header limits on every route; declared `Content-Length` checked before reading (413); total originals per export ≤ `MAX_UPLOAD_MB`; concurrency gates taken **before** the body is read (`AI_CONCURRENCY` 6 and 25 MB together, imports 2+20, exports 1+20); worker heap capped (384 MB, an OOM fails only that build → 413); buffers dropped in `finally` | `limits.test.ts` |
+| Filling the waiting line (D108) | Random ids kept in memory only, nothing about the notes; joining is rate limited per network, one network can hold a limited number of places, 200 people at most, an unused turn ends after 20 s, a silent place after 2 min; photos are only accepted on the turn | `queue.test.ts` |
+| Slow clients (slowloris-style) | `headersTimeout` 20 s, `requestTimeout` 900 s, socket idle timeout (AI/export timeout + 30 s; 2 × AI timeout + 120 s on `/api/process` once the upload has arrived, D96), `keepAliveTimeout` 5 s, `maxHeadersCount` 100 | `limits.test.ts` |
 | Spoofed IPs dodging per-IP limits | `TRUST_PROXY` (default 1 hop in production, off otherwise); `X-Forwarded-For` is ignored unless trusted | `limits.test.ts` |
 | Zip bombs / hostile archives on import | `listZipSafe`/`extractZipEntrySafe`: bounded entries, names, ratios, declared sizes, `maxOutputLength` on inflate, CRC check; only `study-data.json` and `originals/*` are ever inflated (D71) | `import.test.ts` |
 
@@ -72,8 +73,8 @@ zero CSP violations across upload, PDF thumbnails, processing, review, export an
    restart resets them and two instances don't share them. Correct for the intended single free-tier
    instance. For several instances pass a shared `express-rate-limit` `Store` via `AppDeps.rateLimitStore` and
    back `DailyQuota` with the same store (interface ready; not implemented).
-2. **Per-IP limits and shared networks.** A whole classroom behind one NAT shares one budget (10 reads/min,
-   50/day by default). Tune `RATE_LIMIT_PER_MIN` / `AI_PER_IP_PER_DAY` for the deployment.
+2. **Per-IP limits and shared networks.** Everybody behind one NAT shares one budget (40 reads/min,
+   60/day by default). Tune `RATE_LIMIT_PER_MIN` / `AI_PER_IP_PER_DAY` for the deployment.
 3. **No authentication.** Anyone who can reach the server can use its quota within the limits above.
 4. **Uploads go to Google.** Content is sent to the Gemini API; on the free tier Google may use it to improve
    its products (see docs/PRIVACY.md, Phase 10). The UI says so on the home page.

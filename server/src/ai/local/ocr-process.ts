@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import { findDrawing } from './drawing.js';
 import { agrees, findFormulas, FormulaReader, plainFormula, tidyFormula } from './formula.js';
 import { inkOf } from './ink.js';
+import type { DrawnLink } from './links.js';
 import {
   cutLine,
   decodeLine,
@@ -35,12 +36,6 @@ export interface OcrRequest {
 export interface PlacedLine {
   box: TextBox;
   words: ReadWord[];
-}
-/** What the arrows and lines of a drawing connect. */
-export interface DrawnLink {
-  from: string;
-  to: string;
-  kind: 'arrow' | 'both' | 'line';
 }
 export interface ReadPage {
   lines: PlacedLine[];

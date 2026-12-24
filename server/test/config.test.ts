@@ -61,7 +61,7 @@ describe('loadConfig', () => {
     });
     expect(c.concurrency).toEqual({
       ai: 6,
-      aiTotalBytes: 100 * 1024 * 1024,
+      aiTotalBytes: 25 * 1024 * 1024,
       lineMax: 200,
       import: 2,
       importQueue: 20,

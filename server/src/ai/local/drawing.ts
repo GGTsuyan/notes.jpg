@@ -28,10 +28,8 @@ export interface Label {
 
 /** More text in one frame is a table or a boxed note, not a label. */
 const MAX_LINES_IN_FRAME = 4;
-/** An end of a line with this much more ink than the line itself has a head… */
-const HEAD_INK = 1.7;
-/** …or with this much more than the line and its other end. */
-const HEAD_INK_ONE = 1.35;
+/** A line this many times wider near its end has a head there; plain ends measure up to 1.4. */
+const HEAD_WIDTH = 1.7;
 
 interface Region {
   labels: number[];
@@ -73,6 +71,12 @@ export function findDrawing(ink: Ink, labels: readonly Label[]): Drawing {
     for (const other of inside.labels) regionOf[other] = regions.length - 1;
     // The frame's own strokes belong to it too, so what is left of them is arrows.
     const reach = Math.max(2, Math.round(0.1 * line));
+    // The text's box can reach over the frame, onto the head of an arrow.
+    for (const l of inside.labels) {
+      eachPixelIn(ink, labels[l]!.box, (at) => {
+        if (owner[at] === l + 1) owner[at] = 0;
+      });
+    }
     for (const at of inside.pixels) {
       const x = at % width;
       const y = (at - x) / width;
@@ -112,7 +116,7 @@ export function findDrawing(ink: Ink, labels: readonly Label[]): Drawing {
     if (Math.max(w, h) < 0.7 * line) continue;
     // The edge of the paper on the table.
     if (shape.x0 <= 1 || shape.y0 <= 1 || shape.x1 >= width - 2 || shape.y1 >= height - 2) continue;
-    const path = follow(shape, width);
+    const path = follow(shape, width, line);
     if (path.length < 0.8 * line || path.stroke > 0.3 * line) continue;
 
     const within = (reach: number) =>
@@ -135,9 +139,7 @@ export function findDrawing(ink: Ink, labels: readonly Label[]): Drawing {
     const [start, end] = path.ends.map((p) => labelAt(p, live, distance, line));
     ends.push(...path.ends.map((p) => ({ x: p.x / scale, y: p.y / scale })));
     const [headStart, headEnd] = path.ends.map(
-      (p, i) =>
-        p.ink >= HEAD_INK ||
-        (p.ink >= HEAD_INK_ONE && p.ink >= HEAD_INK_ONE * path.ends[1 - i]!.ink),
+      (p, i) => p.wide >= HEAD_WIDTH && p.wide >= 0.6 * path.ends[1 - i]!.wide,
     );
     if (start === undefined && end === undefined) {
       // Not quite pointing at its label.
@@ -232,7 +234,7 @@ function frameAround(
   // runs through the edge of the text's box.
   eachPixelIn(
     ink,
-    { ...box, w: Math.max(box.h, box.w - 0.6 * box.h) - 1, h: 0.45 * box.h },
+    { ...box, w: Math.min(0.5 * box.w, box.w - 0.6 * box.h), h: 0.45 * box.h },
     (at) => {
       if (on[at]) return;
       visited[at] = label + 1;
@@ -277,6 +279,7 @@ function extentOf(region: Region, labels: readonly Label[], ink: Ink, owner: Int
   };
   for (const l of region.labels) {
     const { cx, cy, w, h } = labels[l]!.box;
+    if (region.framed) continue;
     grow(cx * ink.scale, cy * ink.scale, ((w - 0.4 * h) * ink.scale) / 2, 0.35 * h * ink.scale);
   }
   if (region.framed) {
@@ -291,8 +294,8 @@ function extentOf(region: Region, labels: readonly Label[], ink: Ink, owner: Int
 interface End {
   x: number;
   y: number;
-  /** Ink around the end, compared with the same length of plain line. */
-  ink: number;
+  /** Width of the widest place near the end, compared with the plain line. */
+  wide: number;
   /** Direction the line runs in at this end. */
   dx: number;
   dy: number;
@@ -319,7 +322,7 @@ function stepsFrom(shape: Shape, width: number, start: number) {
   return { steps, last: queue.at(-1)! };
 }
 
-function follow(shape: Shape, width: number): Path {
+function follow(shape: Shape, width: number, line: number): Path {
   const a = stepsFrom(shape, width, shape.pixels[0]!).last;
   const { steps, last: b } = stepsFrom(shape, width, a);
   const length = steps.get(b)!;
@@ -330,29 +333,50 @@ function follow(shape: Shape, width: number): Path {
   const middle = bins.slice(Math.floor(0.35 * length), Math.ceil(0.65 * length) + 1);
   const plain = Math.max(1, middle.reduce((a, b) => a + b, 0) / Math.max(1, middle.length));
   const point = (at: number) => ({ x: at % width, y: Math.floor(at / width) });
-  const reach = Math.min(0.4 * length, 6 + 5 * stroke);
-  const end = (at: number, near: (n: number) => boolean, back: number): End => {
-    let count = 0;
+  const reach = Math.min(0.4 * length, Math.max(6 + 4 * stroke, 0.45 * line));
+  /** The most ink across the line near one end. */
+  const widest = (from: number) => {
+    let most = 0;
+    for (let i = 1; i < Math.max(4, Math.min(0.4 * length, 0.6 * line)); i++) {
+      const at = Math.min(length - 1, Math.max(1, from === 0 ? i : length - i));
+      most = Math.max(most, (bins[at - 1]! + bins[at]! + bins[at + 1]!) / 3);
+    }
+    return most;
+  };
+  const end = (at: number, back: number): End => {
+    const p = point(at);
+    const near: { x: number; y: number }[] = [];
     let [sx, sy, n] = [0, 0, 0];
     for (const [pixel, s] of steps) {
-      if (near(s)) count += 1;
+      const q = point(pixel);
+      // As the crow flies: the walk may end at the tip of one side of an open head.
+      if (Math.hypot(q.x - p.x, q.y - p.y) < reach) near.push(q);
       if (Math.abs(s - back) <= 1) {
-        const p = point(pixel);
-        sx += p.x;
-        sy += p.y;
+        sx += q.x;
+        sy += q.y;
         n += 1;
       }
     }
-    const p = point(at);
-    const [dx, dy] = n > 0 ? [p.x - sx / n, p.y - sy / n] : [0, 0];
+    const from = n > 0 ? { x: sx / n, y: sy / n } : p;
+    const middleOf = (pick: (q: { x: number; y: number }) => number) =>
+      near.reduce((a, q) => a + pick(q), 0) / near.length;
+    const [dx, dy] = [middleOf((q) => q.x) - from.x, middleOf((q) => q.y) - from.y];
     const size = Math.hypot(dx, dy) || 1;
-    return { ...p, ink: count / (reach * Math.max(stroke, plain)), dx: dx / size, dy: dy / size };
+    // The point that is furthest along: the tip of the head, not of one of its sides.
+    const ahead = (q: { x: number; y: number }) => q.x * dx + q.y * dy;
+    const tip = near.reduce((a, q) => (ahead(q) > ahead(a) ? q : a), p);
+    return {
+      ...tip,
+      wide: widest(at === a ? 0 : length) / plain,
+      dx: dx / size,
+      dy: dy / size,
+    };
   };
   const back = Math.min(length / 2, 2 * reach);
   return {
     length,
     stroke,
-    ends: [end(a, (n) => n < reach, back), end(b, (n) => n > length - reach, length - back)],
+    ends: [end(a, back), end(b, length - back)],
   };
 }
 
@@ -399,7 +423,7 @@ function branches(
     const count = shape.pixels.filter(
       (at) => Math.hypot((at % width) - x, Math.floor(at / width) - y) < reach,
     ).length;
-    return count / (reach * path.stroke) >= HEAD_INK;
+    return count / (reach * path.stroke) >= HEAD_WIDTH;
   });
   const plain = touching.filter((_, i) => !heads[i]);
   if (plain.length === 1) {

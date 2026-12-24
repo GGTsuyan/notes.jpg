@@ -4,7 +4,10 @@
  * providers return, so normalize + StudyData validation apply unchanged.
  */
 
+import { blankOut, choicesFor, DOES, lowerFirst } from '../questions.js';
+import { LIMITS } from '@notes-jpg/shared';
 import { CELL_GAP } from './layout.js';
+import { linkLines, PARTS_LABEL, type DrawnLink } from './links.js';
 
 export interface LocalPage {
   pageNumber: number;
@@ -12,7 +15,7 @@ export interface LocalPage {
   confidence: 'high' | 'medium' | 'low';
   unclearSegments: string[];
   /** What the arrows of a drawing connect; also told in the text. */
-  links?: readonly { from: string; to: string; kind: 'arrow' | 'both' | 'line' }[];
+  links?: readonly DrawnLink[];
   /**
    * Why the page has no text: blank, a scan with no text layer, an error while reading it, or no
    * time left to read it.
@@ -26,6 +29,9 @@ export const LOCAL_NOTICE =
 /** For a backup service that only returns text: the study items come from the rules below. */
 export const BACKUP_NOTICE =
   'Made by a simpler backup reader because the usual one couldn’t read these pages. Check the text and the study items before exporting.';
+
+/** A line that is only a formula. */
+const FORMULA = /^\$[^$]+\$$/;
 
 interface Section {
   title: string;
@@ -83,14 +89,21 @@ function sentences(text: string): string[] {
 
 const IMPLICIT = /^([A-Za-zÀ-ÿ][^,.:;\n]{1,45}?)\s+(?:is|are|means|refers to|ay)\s+(.{6,})$/i;
 
+const FILIPINO_VERB =
+  /^(?:nag|mag|nang|mang|ipin|pina|na(?=[bdgklmnpst])|[bdgklmnpstw](?:um|in)[aeiou])\p{L}{3,}/iu;
+
 export function findDefinition(line: string): { term: string; definition: string } | null {
   const t = stripBullet(line).replace(/[.]+$/, '');
   if (t.length > 450 || PAPER_LABEL.test(t) || TITLE_LABEL.test(t)) return null;
+  // Steps of a process, or the labels of a drawing: no explanation of a word.
+  if ((t.match(/[→↔]/g)?.length ?? 0) > 1 || t.startsWith(PARTS_LABEL)) return null;
   for (const re of [EXPLICIT, IMPLICIT]) {
     const m = re.exec(t);
     if (!m) continue;
     const term = m[1]!.trim().replace(/^(the|a|an|ang)\s+/i, '');
     const definition = m[2]!.trim();
+    // "Ang mga kasapi ay sumulat": they did something; it is not what they are.
+    if (re === IMPLICIT && /\s+ay\s+/i.test(t) && FILIPINO_VERB.test(definition)) continue;
     if (re === IMPLICIT && (term.split(/\s+/).length > 4 || INSTRUCTION.test(term))) continue;
     if (term.split(/\s+/).length > 5 || term.length < 2 || REMARK.test(term)) continue;
     if (!/\p{L}{2}/u.test(term) || !/\p{L}/u.test(definition) || definition.length < 3) continue;
@@ -177,13 +190,17 @@ export function tableRowsOnly(lines: readonly string[]): string[] {
   return out;
 }
 
-function sectionsOf(lines: string[], fallbackTitle: string): Section[] {
+function sectionsOf(
+  lines: string[],
+  fallbackTitle: string,
+  isDrawn: (line: string) => boolean,
+): Section[] {
   const out: Section[] = [];
   let cur: Section | null = null;
   for (const raw of lines) {
     const line = raw.trim();
     if (!line) continue;
-    if (isHeading(line)) {
+    if (!isDrawn(line) && !FORMULA.test(line) && isHeading(line)) {
       cur = { title: line.replace(/\s*[:→]$/, ''), lines: [] };
       out.push(cur);
     } else {
@@ -212,6 +229,41 @@ export interface LocalInput {
   notice?: string | null;
 }
 
+const list = (items: readonly string[]) =>
+  items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+
+interface Card {
+  front: string;
+  back: string;
+  topicKey: string | null;
+}
+
+/** "v = d/t" as a question about its right side. Results ("x = 6") say nothing on their own. */
+function formulaCard(line: string): { front: string; back: string } | null {
+  const m = /^\$([^=$]{1,12})=([^=$]+)\$$/.exec(line);
+  if (!m || !/[A-Za-z]/.test(m[1]!) || !/[A-Za-z]/.test(m[2]!.replace(/\\[A-Za-z]+/g, '')))
+    return null;
+  return { front: `Complete the formula: $${m[1]}=$ ?`, back: line };
+}
+
+/** What a drawing's arrows say, as questions. */
+function linkCards(links: readonly DrawnLink[], title: string, topicKey: string | null): Card[] {
+  const cards: Card[] = [];
+  for (const from of new Set(links.map((l) => l.from))) {
+    const out = links.filter((l) => l.from === from);
+    const to = list(out.map((l) => l.to));
+    const arrows = out.every((l) => l.kind === 'arrow');
+    const front =
+      arrows && out.length === 1
+        ? `In “${title}”, what comes after “${from}”?`
+        : arrows
+          ? `In “${title}”, what does “${from}” lead to?`
+          : `In “${title}”, what is connected to “${from}”?`;
+    cards.push({ front, back: to, topicKey });
+  }
+  return cards;
+}
+
 export function buildLocalExtraction({
   pages,
   fallbackTitle,
@@ -228,73 +280,142 @@ export function buildLocalExtraction({
     .find((l) => isHeading(l));
   const title = short((firstHeading ?? fallbackTitle).replace(/\s*[:→]$/, ''), 120) || 'Notes';
 
-  const sections = sectionsOf(allLines, title);
-  const topics = sections.slice(0, 12).map((s, i) => {
-    const body = s.lines.map(stripBullet);
-    const keyPoints = body
-      .filter((l) => l.length > 3)
-      .slice(0, 8)
-      .map((l) => short(l, 300));
-    const summary = short(sentences(body.join(' ')).slice(0, 3).join(' ') || body.join(' '), 600);
-    return { key: `t${i + 1}`, title: short(s.title, 100), summary, keyPoints };
-  });
+  const links = pages.flatMap((p) => p.links ?? []);
+  /** Lines that tell what a drawing connects, not what a word means. */
+  const drawn = new Map(linkLines(links).map((line) => [line, true]));
+  const sections = sectionsOf(allLines, title, (line) => drawn.has(line)).slice(0, 30);
 
+  // Each line is used once: as an explanation of a term, or as a fact.
   const seen = new Set<string>();
   const definitions: { term: string; definition: string; topicKey: string | null }[] = [];
-  sections.slice(0, 12).forEach((s, i) => {
+  const parts = sections.map((s, i) => {
+    const topicKey = `t${i + 1}`;
+    const terms: string[] = [];
+    const facts: string[] = [];
     for (const line of s.lines) {
-      const d = findDefinition(line);
+      const d = drawn.has(line) ? null : findDefinition(line);
       const key = d?.term.toLowerCase();
-      if (!d || !key || seen.has(key)) continue;
-      seen.add(key);
-      definitions.push({
-        term: short(d.term, 100),
-        definition: short(d.definition, 400),
-        topicKey: `t${i + 1}`,
-      });
+      if (d && key && !seen.has(key) && definitions.length < 100) {
+        seen.add(key);
+        terms.push(short(d.term, 60));
+        definitions.push({
+          term: short(d.term, 100),
+          definition: short(d.definition, 400),
+          topicKey,
+        });
+      } else {
+        const fact = stripBullet(line);
+        if (fact.length > 3 && !facts.includes(fact)) facts.push(fact);
+      }
     }
+    return { topicKey, title: short(s.title, 100), terms, facts };
   });
-  const defs = definitions.slice(0, 40);
 
-  const flashcards: { front: string; back: string; topicKey: string | null }[] = defs.map((d) => ({
-    front: `What is ${d.term}?`,
+  const topics = parts.map(({ topicKey, title: name, terms, facts }) => {
+    const shown = terms.length > 8 ? [...terms.slice(0, 8), 'more'] : terms;
+    const about = terms.length > 0 ? `Terms: ${list(shown)}.` : '';
+    // Sentences sum a part up best. They are not repeated below it.
+    const prose = facts.filter((f) => /[.!?]$/.test(f) && f.split(/\s+/).length >= 4);
+    const told = facts.length > 2 || about ? prose.slice(0, about ? 1 : 2) : [];
+    const summary =
+      [about, ...told].filter(Boolean).join(' ') ||
+      list(facts.slice(0, 4).map((f) => short(f, 140)));
+    const keyPoints = facts
+      .filter((f) => !told.includes(f) && f !== summary)
+      .slice(0, LIMITS.maxKeyPoints)
+      .map((f) => short(f, 300));
+    return { key: topicKey, title: name, summary: short(summary, 600), keyPoints };
+  });
+
+  const flashcards: Card[] = definitions.map((d) => ({
+    front: DOES.test(d.definition) ? `What does “${d.term}” do?` : `What does “${d.term}” mean?`,
     back: d.definition,
     topicKey: d.topicKey,
   }));
-  if (flashcards.length < 6) {
-    for (const t of topics) {
-      for (const kp of t.keyPoints.slice(0, 3)) {
-        if (flashcards.length >= 12) break;
-        flashcards.push({ front: `${t.title}: recall this point`, back: kp, topicKey: t.key });
-      }
+  const drawnIn = parts.find((p) => p.facts.some((f) => drawn.has(f)));
+  flashcards.push(...linkCards(links, drawnIn?.title ?? title, drawnIn?.topicKey ?? null));
+  for (const { topicKey, facts, title: name } of parts) {
+    for (const fact of facts) {
+      const labels = fact.startsWith(`${PARTS_LABEL}: `) && fact.slice(PARTS_LABEL.length + 2);
+      const card = labels
+        ? { front: `Name the labels on the drawing in “${name}”.`, back: labels }
+        : FORMULA.test(fact)
+          ? formulaCard(fact)
+          : null;
+      if (card) flashcards.push({ ...card, topicKey });
+    }
+  }
+  for (const { topicKey, facts } of parts) {
+    for (const fact of facts.flatMap(sentences)) {
+      if (flashcards.length >= 100) break;
+      if (
+        drawn.has(fact) ||
+        fact.startsWith(PARTS_LABEL) ||
+        REMARK.test(fact.split(/\s*[:–—-]/)[0]!)
+      )
+        continue;
+      const card = blankOut(fact, [...seen]);
+      if (card) flashcards.push({ ...card, topicKey });
     }
   }
 
+  // A part with only short notes, like a list of names.
+  for (const { topicKey, title: name, facts } of parts) {
+    if (flashcards.some((c) => c.topicKey === topicKey)) continue;
+    const back = short(facts.slice(0, 6).join('; '), 400);
+    flashcards.push({ front: `What do your notes list under “${name}”?`, back, topicKey });
+  }
+
   const quiz: unknown[] = [];
-  if (defs.length >= 4) {
-    defs.slice(0, 20).forEach((d, i) => {
-      const others = defs.filter((_, j) => j !== i).map((x) => x.term);
-      const wrong = [...others.slice(i % others.length), ...others].slice(0, 3);
-      const pos = i % 4;
-      const choices = [...wrong];
-      choices.splice(pos, 0, d.term);
-      quiz.push({
-        question: `Which term matches this description from your notes? “${short(d.definition, 200)}”`,
-        choices,
-        answerIndex: pos,
-        explanation: `Your notes say: ${short(d.term, 80)} — ${short(d.definition, 200)}`,
-        topicKey: d.topicKey,
-      });
-    });
+  const ask = (
+    question: string,
+    right: string,
+    others: string[],
+    explanation: string,
+    topicKey: string | null,
+  ) => {
+    const choices = choicesFor(question, right, others, quiz.length);
+    if (choices && quiz.length < 100) quiz.push({ question, ...choices, explanation, topicKey });
+  };
+  for (const d of definitions) {
+    // Terms of the same part are the hardest to tell apart; the rest only fills up.
+    const same = definitions.filter((o) => o !== d && o.topicKey === d.topicKey);
+    const rest = definitions.filter((o) => o !== d && o.topicKey !== d.topicKey);
+    const others = (same.length >= 3 ? same : [...same, ...rest])
+      // Two terms with the same explanation would both be right.
+      .filter((o) => o.definition.toLowerCase() !== d.definition.toLowerCase())
+      .map((o) => o.term);
+    const said = short(d.definition, 200);
+    ask(
+      DOES.test(d.definition) ? `Which one ${lowerFirst(said)}?` : `Which term means “${said}”?`,
+      d.term,
+      others,
+      `Your notes say: ${short(d.term, 80)} — ${said}`,
+      d.topicKey,
+    );
+  }
+  const labels = [...new Set(links.flatMap((l) => [l.from, l.to]))];
+  for (const l of links) {
+    if (l.kind !== 'arrow' || links.filter((o) => o.from === l.from).length > 1) continue;
+    ask(
+      `In “${drawnIn?.title ?? title}”, what comes after “${l.from}”?`,
+      l.to,
+      labels.filter((x) => x !== l.from),
+      `Your notes show: ${l.from} → ${l.to}`,
+      drawnIn?.topicKey ?? null,
+    );
   }
 
   const mindMap: { key: string; label: string; parentKey: string | null }[] = [
     { key: 'm0', label: short(title, 60), parentKey: null },
   ];
   topics.forEach((t, i) => {
-    const key = `m${i + 1}`;
-    mindMap.push({ key, label: short(t.title, 60), parentKey: 'm0' });
-    t.keyPoints.slice(0, 3).forEach((kp, j) => {
+    // One part with the title of the page: its points belong to the middle.
+    const alone = topics.length === 1 && short(t.title, 60) === short(title, 60);
+    const key = alone ? 'm0' : `m${i + 1}`;
+    if (!alone) mindMap.push({ key, label: short(t.title, 60), parentKey: 'm0' });
+    const { terms } = parts[i]!;
+    [...terms.slice(0, 5), ...t.keyPoints.slice(0, terms.length > 0 ? 1 : 3)].forEach((kp, j) => {
       if (mindMap.length < 40) {
         mindMap.push({ key: `${key}_${j}`, label: short(kp, 60), parentKey: key });
       }
@@ -349,8 +470,8 @@ export function buildLocalExtraction({
     })),
     warnings,
     topics,
-    definitions: defs,
-    flashcards: flashcards.slice(0, 40),
+    definitions,
+    flashcards: flashcards.slice(0, 150),
     quiz,
     mindMap,
   };

@@ -8,7 +8,7 @@ import sharp from 'sharp';
 import type { Worker } from 'tesseract.js';
 import type { PreparedFile } from '../../upload/prepare.js';
 import { keepAutoRead, lostText, type OcrLine } from './layout.js';
-import type { DrawnLink } from './ocr-process.js';
+import type { DrawnLink } from './links.js';
 import type { LocalPage } from './study.js';
 
 const require = createRequire(import.meta.url);

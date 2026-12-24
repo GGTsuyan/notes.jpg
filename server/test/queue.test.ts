@@ -247,7 +247,7 @@ describe('the line over HTTP', () => {
 
   it('a used-up day is said before anybody waits', async () => {
     const a = app({ AI_PER_IP_PER_DAY: '1' });
-    expect((await request(a).post('/api/queue').send({})).status).toBe(200);
+    expect((await request(a).post('/api/queue').send({ bytes: 1_000 })).status).toBe(200);
     expect((await upload(a)).status).toBe(200);
     const res = await request(a).post('/api/queue').send({});
     expect(res.status).toBe(429);
