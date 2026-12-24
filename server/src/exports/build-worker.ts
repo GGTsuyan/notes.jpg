@@ -31,6 +31,9 @@ port.on('message', async (msg: WorkerRequest) => {
     const job: BuildJob = {
       format: msg.format,
       data: msg.data,
+      takeOriginals: true, // transferred or cloned: this thread's own memory either way
+      hexInfo: msg.hexInfo,
+      reviewerPdf: msg.reviewerPdf && Buffer.from(msg.reviewerPdf.buffer),
       originals: msg.originals.map((o) => ({
         kind: o.kind,
         data: Buffer.from(o.data.buffer, o.data.byteOffset, o.data.byteLength),

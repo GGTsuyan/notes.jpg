@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { createApp, getAppResources } from '../src/app.js';
 import { renderStudyJson } from '../src/exports/json.js';
 import { buildNotesJpg } from '../src/exports/polyglot.js';
-import { WorkerPool } from '../src/exports/runner.js';
+import { InlineRunner, WorkerPool } from '../src/exports/runner.js';
 import { applyServerTimeouts } from '../src/http.js';
 import { ConcurrencyGate, secondsUntilUtcMidnight } from '../src/middleware/limits.js';
 import { createErrorHandler } from '../src/middleware/errors.js';
@@ -411,6 +411,35 @@ describe('export builds in worker threads', { timeout: 120_000 }, () => {
       expect(p.workers).toBe(1);
       controller.abort();
       await expect(job).rejects.toMatchObject({ name: 'AbortError' });
+      expect(p.workers).toBe(0);
+    } finally {
+      await p.close();
+    }
+  });
+
+  it('large exports end their worker, take the originals and give the same bytes (D107)', async () => {
+    const p = new WorkerPool({ size: 1, timeoutMs: 90_000 });
+    try {
+      const data = maxed();
+      const photo = () => ({ kind: 'jpeg' as const, data: Buffer.alloc(200_000, 7) });
+      const own = photo();
+      const [viaPool, inline] = await Promise.all([
+        p.run({ format: 'jpg', data, originals: [own], takeOriginals: true }),
+        new InlineRunner().run({ format: 'jpg', data, originals: [photo()] }),
+      ]);
+      expect(viaPool.equals(inline)).toBe(true);
+      expect(own.data.length).toBe(0); // moved to the worker, not copied
+      expect(p.workers).toBe(0);
+
+      // Without takeOriginals the caller keeps them; small jobs keep their worker.
+      const kept = photo();
+      await p.run({ format: 'zip', data: sample(), originals: [kept] });
+      expect(kept.data.length).toBe(200_000);
+      expect(p.workers).toBe(1);
+
+      // A large job never shares the memory of a worker that has already built something.
+      const pdf = await p.run({ format: 'pdf', data });
+      expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
       expect(p.workers).toBe(0);
     } finally {
       await p.close();

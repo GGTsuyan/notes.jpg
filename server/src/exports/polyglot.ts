@@ -14,6 +14,7 @@ import {
   type XrefEntry,
 } from './pdf-split.js';
 import { renderPdf } from './pdf.js';
+import { releaseBuffer } from './release.js';
 import { prepareZip, ZIP_LIMITS, type ZipEntry } from './zip.js';
 import { readZip } from './zip-read.js';
 
@@ -70,6 +71,10 @@ export interface NotesJpgOptions {
    * (`before-zip`, for reviewers with too many objects), or `auto` (default: comment if it fits).
    */
   pdfXref?: 'auto' | 'comment' | 'before-zip';
+  /** The compressed reviewer (`hexInfo: true`) if it is already rendered (D107). */
+  reviewerPdf?: Buffer;
+  /** Free the originals once they are in the file, before it is checked (D107). */
+  takeOriginals?: boolean;
   hooks?: NotesJpgHooks;
 }
 
@@ -263,7 +268,8 @@ export async function assembleNotesJpg(
   // (rendering the PDF dominated build time; D78).
   let reviewerPdf: Buffer | undefined;
   for (const compress of [true, false]) {
-    const rendered = await renderPdf(data, { compress, hexInfo: true });
+    const rendered =
+      (compress && options.reviewerPdf) || (await renderPdf(data, { compress, hexInfo: true }));
     if (compress) reviewerPdf = rendered;
     let candidate = splitPdf(rendered);
     if (hooks.pdf) candidate = hooks.pdf(candidate, pdfAttempts);
@@ -340,13 +346,14 @@ export async function assembleNotesJpg(
     if (tail.length > ZIP_LIMITS.maxCommentBytes) {
       throw new PolyglotError('The reviewer has too many PDF objects for notes.jpg');
     }
-    const file = Buffer.concat([head, split.bodyBlock, xrefBlock, zip.finish(tail)]);
+    const file = Buffer.concat([head, split.bodyBlock, xrefBlock, ...zip.finishParts(tail)]);
     // Everything after the app's final "<!--" (start 2 bytes early: "--" + next byte).
     const hit = findCommentTerminator(file, pdfStart - 2);
     if (hit >= 0) {
       lastProblem = `"-->" at byte ${hit} (${hit < zipStart ? 'PDF' : 'ZIP'})`;
       continue;
     }
+    if (options.takeOriginals) for (const o of originals) releaseBuffer(o.data);
     const report = await verifyNotesJpg(file);
     return {
       file,
@@ -504,11 +511,18 @@ export async function verifyNotesJpg(buf: Buffer): Promise<NotesJpgReport> {
   if (headerPos > 4 + comLen) fail('PDF: header outside the COM segment');
   const version = /^%PDF-(\d\.\d)/.exec(buf.toString('latin1', headerPos, headerPos + 8))?.[1];
   if (!version) fail('PDF: bad header');
-  const s = buf.toString('latin1', headerPos);
-  if (!/startxref\n\d+\n%%EOF\n$/.test(s.slice(-64))) fail('PDF: missing startxref/%%EOF at EOF');
-  const sx = s.lastIndexOf('startxref');
-  const xrefPos = Number(/startxref\n(\d+)/.exec(s.slice(sx))![1]);
-  const { entries: xref, trailerDict, trailerEnd } = parseClassicXref(s, xrefPos, sx);
+  // Only the parts that are parsed become strings: the file may carry 50 MB of originals.
+  const eof = /startxref\n(\d+)\n%%EOF\n$/.exec(buf.toString('latin1', buf.length - 64));
+  if (!eof) fail('PDF: missing startxref/%%EOF at EOF');
+  const xrefPos = Number(eof[1]);
+  const xrefAt = headerPos + xrefPos;
+  // The table and trailer end before the first ZIP entry, or before startxref in the comment.
+  const xrefText = buf.toString(
+    'latin1',
+    xrefAt,
+    xrefAt < zipStart ? zipStart : buf.length - eof[0].length,
+  );
+  const { entries: xref, trailerDict, trailerEnd } = parseClassicXref(xrefText, 0, xrefText.length);
   const size = Number(/\/Size\s+(\d+)/.exec(trailerDict)?.[1] ?? -1);
   const root = Number(/\/Root\s+(\d+)\s+\d+\s+R/.exec(trailerDict)?.[1] ?? -1);
   if (xref[0]?.objectNumber !== 0 || size !== xref.length) fail('PDF: /Size mismatch');
@@ -521,7 +535,7 @@ export async function verifyNotesJpg(buf: Buffer): Promise<NotesJpgReport> {
     }
     if (
       !new RegExp(`^${e.objectNumber} ${e.generation} obj\\b`).test(
-        s.slice(e.offset, e.offset + 24),
+        buf.toString('latin1', at, at + 24),
       )
     ) {
       fail(`PDF: xref entry for object ${e.objectNumber} does not point at it`);
@@ -532,11 +546,10 @@ export async function verifyNotesJpg(buf: Buffer): Promise<NotesJpgReport> {
 
   // --- ZIP contents
   const commentStart = buf.length - zip.comment.length;
-  const xrefAt = headerPos + xrefPos;
   const xrefInComment = xrefAt === commentStart + 1;
   if (!xrefInComment) {
     // D67 layout: xref + trailer right before the first ZIP entry, comment = startxref only.
-    if (xrefAt < htmlEnd || headerPos + trailerEnd + 1 !== zipStart) {
+    if (xrefAt < htmlEnd || xrefAt + trailerEnd + 1 !== zipStart) {
       fail('PDF: the xref is misplaced');
     }
     if (!/^\nstartxref\n\d+\n%%EOF\n$/.test(zip.comment.toString('latin1'))) {

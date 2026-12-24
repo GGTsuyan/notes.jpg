@@ -14,6 +14,15 @@ export interface BuildJob {
   data: StudyData;
   /** zip/jpg only: original pages, already checked by magic bytes. */
   originals?: OriginalFile[];
+  /**
+   * The caller is done with the originals: a worker takes their memory instead of copying it, and
+   * they are freed as soon as they are in the file. Default false.
+   */
+  takeOriginals?: boolean;
+  /** pdf only: render it the way the notes.jpg polyglot needs it (see `PdfOptions.hexInfo`). */
+  hexInfo?: boolean;
+  /** zip/jpg only: the reviewer, when it was already rendered by an earlier pdf job. */
+  reviewerPdf?: Buffer;
 }
 
 /**
@@ -26,14 +35,17 @@ export async function buildExport(job: BuildJob): Promise<Buffer> {
     case 'html':
       return Buffer.from(renderStudyHtml(data), 'utf8');
     case 'pdf':
-      return renderPdf(data);
+      return renderPdf(data, { hexInfo: job.hexInfo });
     case 'docx':
       return renderDocx(data);
     case 'zip':
-      return writeZip(await buildPackageEntries(data, originals), {
+      return writeZip(await buildPackageEntries(data, originals, { pdf: job.reviewerPdf }), {
         date: new Date(data.updatedAt),
       });
     case 'jpg':
-      return buildNotesJpg(data, originals);
+      return buildNotesJpg(data, originals, {
+        reviewerPdf: job.reviewerPdf,
+        takeOriginals: job.takeOriginals,
+      });
   }
 }

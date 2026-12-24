@@ -3,6 +3,7 @@ import zlib from 'node:zlib';
 
 export interface ZipFileEntry {
   name: string;
+  /** Stored entries are a view into the archive, not a copy. */
   data: Buffer;
   method: number;
   flags: number;
@@ -51,7 +52,7 @@ export function readZip(buf: Buffer): { entries: ZipFileEntry[]; comment: Buffer
     }
     const start = localOffset + 30 + lnlen + lxlen;
     const raw = buf.subarray(start, start + csize);
-    const data = method === 8 ? zlib.inflateRawSync(raw) : method === 0 ? Buffer.from(raw) : null;
+    const data = method === 8 ? zlib.inflateRawSync(raw) : method === 0 ? raw : null;
     if (!data) throw new Error(`unsupported method ${method}`);
     if (data.length !== usize) throw new Error(`size mismatch for ${name}`);
     if (zlib.crc32(data) >>> 0 !== crc) throw new Error(`CRC mismatch for ${name}`);

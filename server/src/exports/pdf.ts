@@ -828,6 +828,9 @@ export const PDF_LAYOUT_FEATURES = Object.freeze({ calt: false, rclt: false });
 
 type LayoutRun = (text: string, features?: unknown) => unknown;
 
+/** Words kept in pdfkit's layout cache per face; it is emptied when full (D107). */
+const MAX_CACHED_WORDS = 3000;
+
 /**
  * pdfkit lays out text through `EmbeddedFont.layoutRun(text, features)` and caches words only
  * when no features are passed, so the features can't go through `doc.text()` options without
@@ -839,16 +842,45 @@ export function applyFastLayout(doc: PDFKit.PDFDocument, faces: readonly string[
   let patched = 0;
   for (const face of faces) {
     doc.font(face);
-    const font = (doc as unknown as { _font?: { layoutRun?: LayoutRun; __fast?: boolean } })._font;
+    const font = (
+      doc as unknown as {
+        _font?: { layoutRun?: LayoutRun; layoutCache?: object | null; __fast?: boolean };
+      }
+    )._font;
     if (!font || typeof font.layoutRun !== 'function' || font.__fast) continue;
     const original = font.layoutRun;
+    let words = 0;
     font.layoutRun = function (this: unknown, text: string, features?: unknown) {
+      // Without features this is a cache miss. The cache never shrinks by itself, and a long
+      // document has tens of thousands of different words.
+      if (!features && font.layoutCache && ++words > MAX_CACHED_WORDS) {
+        font.layoutCache = Object.create(null) as object;
+        words = 0;
+      }
       return original.call(this, text, features ?? PDF_LAYOUT_FEATURES);
     };
     font.__fast = true;
     patched++;
   }
   return patched;
+}
+
+/**
+ * Joins the drawing commands of finished pages (D107). Pages stay buffered until the footers
+ * know the page count, and pdfkit keeps every command as its own small Buffer: over 100 MB for a
+ * max-size reviewer. The bytes written are the same; if pdfkit renames the internals this does
+ * nothing.
+ */
+export function compactFinishedPages(doc: PDFKit.PDFDocument): void {
+  let previous: unknown = null;
+  const compact = () => {
+    const content = (previous as { content?: { buffer?: unknown } } | null)?.content;
+    if (content && Array.isArray(content.buffer) && content.buffer.length > 1)
+      content.buffer = [Buffer.concat(content.buffer as Uint8Array[])];
+    previous = doc.page;
+  };
+  compact();
+  doc.on('pageAdded', compact);
 }
 
 /** Renders the printable reviewer. Pure: same data → same layout (timestamps come from data). */
@@ -883,6 +915,7 @@ export async function renderPdf(data: StudyData, options: PdfOptions = {}): Prom
   const names = Object.keys(fonts.buffers) as FontName[];
   for (const name of names) doc.registerFont(name, fonts.buffers[name]);
   applyFastLayout(doc, names);
+  compactFinishedPages(doc);
 
   const r = new Reviewer(doc, fonts);
   writeHeader(r, data, countLostCharacters(data, fonts.has));

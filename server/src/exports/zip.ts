@@ -90,6 +90,11 @@ export interface PreparedZip {
   readonly centralDirectoryOffset: number;
   /** Returns the complete archive bytes with `comment` appended (≤ 65535 bytes). */
   finish(comment?: Buffer): Buffer;
+  /**
+   * The same bytes as {@link finish}, in pieces. Stored entries are the caller's own buffers, so
+   * joining the pieces once is the only copy made of an attached original (D107).
+   */
+  finishParts(comment?: Buffer): Buffer[];
 }
 
 /** Compresses entries and lays out the archive; the EOCD comment is supplied later. */
@@ -178,18 +183,19 @@ export function prepareZip(entries: readonly ZipEntry[], options: ZipOptions = {
   eocd.writeUInt16LE(entries.length, 10);
   eocd.writeUInt32LE(cd.length, 12);
   eocd.writeUInt32LE(centralDirectoryOffset, 16);
-  const head = Buffer.concat([...locals, cd, eocd]);
+  const finishParts = (comment: Buffer = Buffer.alloc(0)): Buffer[] => {
+    if (comment.length > ZIP_LIMITS.maxCommentBytes) throw new ZipError('ZIP comment too long');
+    const record = Buffer.from(eocd);
+    record.writeUInt16LE(comment.length, 20);
+    return [...locals, cd, record, comment];
+  };
 
   return {
-    length: head.length,
-    commentOffset: baseOffset + head.length,
+    length: end - baseOffset,
+    commentOffset: end,
     centralDirectoryOffset,
-    finish(comment = Buffer.alloc(0)) {
-      if (comment.length > ZIP_LIMITS.maxCommentBytes) throw new ZipError('ZIP comment too long');
-      const out = Buffer.from(head);
-      out.writeUInt16LE(comment.length, out.length - 2);
-      return Buffer.concat([out, comment]);
-    },
+    finish: (comment) => Buffer.concat(finishParts(comment)),
+    finishParts,
   };
 }
 

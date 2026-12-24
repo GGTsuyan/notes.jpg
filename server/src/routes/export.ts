@@ -5,6 +5,7 @@ import { HttpError } from '../errors.js';
 import type { BuildJob } from '../exports/build.js';
 import { renderStudyHtml } from '../exports/html.js';
 import type { OriginalFile } from '../exports/package.js';
+import { releaseBuffer } from '../exports/release.js';
 import { InlineRunner, type ExportRunner } from '../exports/runner.js';
 import { limitContentLength, type ConcurrencyGate } from '../middleware/limits.js';
 import { detectFileKind } from '../upload/signature.js';
@@ -243,7 +244,9 @@ export function exportRouter(deps: ExportRouteDeps | ExportLimits = DEFAULT_UPLO
       async (req, res) => {
         const { data, originals } = readDataAndOriginals(req, maxUpload);
         try {
-          const file = await build(res, { format, data, originals });
+          const file = await build(res, { format, data, originals, takeOriginals: true });
+          // "finish": the last byte was handed to the system, nothing reads the file any more.
+          res.once('finish', () => releaseBuffer(file));
           sendFile(res, format, data.title, file);
         } finally {
           // Drop the upload buffers as soon as possible (memory storage, D7).

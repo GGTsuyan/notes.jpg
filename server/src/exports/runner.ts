@@ -11,6 +11,8 @@ import { buildExport, type BuildFormat, type BuildJob } from './build.js';
  *   queued FIFO. A job that exceeds `timeoutMs`, or whose client goes away, terminates its
  *   worker (the CPU work really stops); a crashed or out-of-memory worker only fails its job.
  *   Idle workers exit after `idleMs` and are re-created on demand.
+ *   Large jobs get a new worker that exits when done, and large notes render their PDF in one of
+ *   their own first: that memory only goes back to the system with the thread (D107).
  * - `InlineRunner`: same `buildExport` on the main thread (unit tests, EXPORT_WORKERS=false).
  */
 export interface ExportRunner {
@@ -33,6 +35,9 @@ export interface WorkerRequest {
   format: BuildFormat;
   data: StudyData;
   originals: { kind: 'jpeg' | 'png' | 'pdf'; data: Uint8Array }[];
+  hexInfo?: boolean;
+  /** Owns its whole ArrayBuffer. */
+  reviewerPdf?: Uint8Array;
 }
 
 export type WorkerResponse =
@@ -50,9 +55,15 @@ export interface WorkerPoolOptions {
   workerUrl?: URL;
 }
 
+/** Notes with more JSON than this are "large" (a long real set is about 100 KB, the maximum 2 MB). */
+const LARGE_NOTES_CHARS = 300_000;
+const LARGE_ORIGINALS_BYTES = 8 * 1024 * 1024;
+
 interface PendingJob {
   id: number;
   job: BuildJob;
+  /** Run in a new worker and end it afterwards. */
+  large: boolean;
   resolve: (buf: Buffer) => void;
   reject: (err: unknown) => void;
   signal?: AbortSignal;
@@ -61,6 +72,8 @@ interface PendingJob {
 
 interface Slot {
   worker: Worker;
+  /** Has it built anything yet? */
+  used: boolean;
   current: PendingJob | null;
   timer: NodeJS.Timeout | null;
   idleTimer: NodeJS.Timeout | null;
@@ -90,6 +103,8 @@ export class WorkerPool implements ExportRunner {
   private readonly queue: PendingJob[] = [];
   private nextId = 1;
   private closed = false;
+  /** Workers being terminated; their memory still counts. */
+  private stopping = 0;
   private readonly workerUrl: URL;
   private readonly idleMs: number;
 
@@ -105,11 +120,30 @@ export class WorkerPool implements ExportRunner {
     return this.slots.length;
   }
 
-  run(job: BuildJob, options: { signal?: AbortSignal } = {}): Promise<Buffer> {
+  async run(job: BuildJob, options: { signal?: AbortSignal } = {}): Promise<Buffer> {
+    const largeNotes = JSON.stringify(job.data).length > LARGE_NOTES_CHARS;
+    if (!largeNotes) {
+      const attached = (job.originals ?? []).reduce((sum, o) => sum + o.data.length, 0);
+      return this.enqueue(job, attached > LARGE_ORIGINALS_BYTES, options);
+    }
+    if (job.format !== 'jpg' && job.format !== 'zip') return this.enqueue(job, true, options);
+    const reviewerPdf = await this.enqueue(
+      { format: 'pdf', data: job.data, hexInfo: job.format === 'jpg' },
+      true,
+      options,
+    );
+    return this.enqueue({ ...job, reviewerPdf }, true, options);
+  }
+
+  private enqueue(
+    job: BuildJob,
+    large: boolean,
+    options: { signal?: AbortSignal },
+  ): Promise<Buffer> {
     if (this.closed) return Promise.reject(new Error('Export pool is closed'));
     if (options.signal?.aborted) return Promise.reject(abortedError());
     return new Promise<Buffer>((resolve, reject) => {
-      const pending: PendingJob = { id: this.nextId++, job, resolve, reject };
+      const pending: PendingJob = { id: this.nextId++, job, large, resolve, reject };
       if (options.signal) {
         pending.signal = options.signal;
         pending.onAbort = () => this.abort(pending);
@@ -129,8 +163,12 @@ export class WorkerPool implements ExportRunner {
   private dispatch(): void {
     while (this.queue.length > 0) {
       let slot = this.slots.find((s) => s.current === null);
+      if (slot?.used && this.queue[0]!.large) {
+        void this.destroy(slot, null); // dispatches again once the worker is gone
+        return;
+      }
       if (!slot) {
-        if (this.slots.length >= this.options.size) return;
+        if (this.slots.length + this.stopping >= this.options.size) return;
         slot = this.spawn();
       }
       const pending = this.queue.shift()!;
@@ -142,12 +180,12 @@ export class WorkerPool implements ExportRunner {
     const worker = new Worker(this.workerUrl, {
       // Under tsx/vitest the worker needs the TS loader and the shared package's source build.
       execArgv: FROM_SOURCE ? ['--import', 'tsx', '--conditions=source'] : [],
-      resourceLimits: { maxOldGenerationSizeMb: this.options.maxOldGenerationSizeMb ?? 384 },
+      resourceLimits: { maxOldGenerationSizeMb: this.options.maxOldGenerationSizeMb ?? 192 },
       stdout: false,
       stderr: false,
     });
     worker.unref();
-    const slot: Slot = { worker, current: null, timer: null, idleTimer: null };
+    const slot: Slot = { worker, used: false, current: null, timer: null, idleTimer: null };
     worker.on('message', (msg: WorkerResponse) => this.onMessage(slot, msg));
     worker.on('error', (err) => {
       void this.destroy(slot, err);
@@ -163,6 +201,7 @@ export class WorkerPool implements ExportRunner {
     if (slot.idleTimer) clearTimeout(slot.idleTimer);
     slot.idleTimer = null;
     slot.current = pending;
+    slot.used = true;
     slot.timer = setTimeout(() => {
       void this.destroy(slot, timeoutError());
     }, this.options.timeoutMs);
@@ -174,9 +213,17 @@ export class WorkerPool implements ExportRunner {
         kind: o.kind,
         data: new Uint8Array(o.data.buffer, o.data.byteOffset, o.data.byteLength),
       })),
+      hexInfo: pending.job.hexInfo,
+      reviewerPdf: pending.job.reviewerPdf && new Uint8Array(pending.job.reviewerPdf),
     };
-    // Structured clone copies the originals (they stay usable by the caller).
-    slot.worker.postMessage(request);
+    // Structured clone copies the originals, unless the caller gives them away. A buffer that is
+    // only a part of a larger one (Node's shared pool) can't be given away and is still copied.
+    const given = new Set<ArrayBuffer>();
+    if (pending.job.takeOriginals)
+      for (const { data } of request.originals)
+        if (data.buffer instanceof ArrayBuffer && data.byteLength === data.buffer.byteLength)
+          given.add(data.buffer);
+    slot.worker.postMessage(request, [...given]);
   }
 
   private onMessage(slot: Slot, msg: WorkerResponse): void {
@@ -185,12 +232,18 @@ export class WorkerPool implements ExportRunner {
     if (slot.timer) clearTimeout(slot.timer);
     slot.timer = null;
     slot.current = null;
-    if (msg.ok) this.settle(pending, null, Buffer.from(msg.bytes));
-    else {
+    const finish = () => {
+      if (msg.ok) return this.settle(pending, null, Buffer.from(msg.bytes));
       const err = new Error(msg.message);
       err.name = msg.name;
       this.settle(pending, err);
+    };
+    if (pending.large) {
+      // Answer once its memory is back, so the next step can use it.
+      void this.destroy(slot, null).then(finish);
+      return;
     }
+    finish();
     slot.idleTimer = setTimeout(() => {
       if (slot.current === null) void this.destroy(slot, null);
     }, this.idleMs);
@@ -234,7 +287,9 @@ export class WorkerPool implements ExportRunner {
           : (reason ?? new Error('Export worker stopped')),
       );
     }
+    this.stopping++;
     await slot.worker.terminate().catch(() => {});
+    this.stopping--;
     if (!this.closed) this.dispatch();
   }
 

@@ -367,6 +367,30 @@ describe('splitPdf / relocatePdf (Phase 7 helper)', () => {
   });
 });
 
+describe('memory of long reviewers (D107)', () => {
+  it('joins the drawing commands of finished pages and empties a full word cache', async () => {
+    const PDFDocument = (await import('pdfkit')).default;
+    const { applyFastLayout, compactFinishedPages, loadPdfFonts } =
+      await import('../src/exports/pdf.js');
+    const doc = new PDFDocument({ bufferPages: true });
+    doc.registerFont('regular', loadPdfFonts().buffers.regular);
+    applyFastLayout(doc, ['regular']);
+    compactFinishedPages(doc);
+    // If a pdfkit update renames these internals this fails loudly (output would still be correct).
+    const chunks = (page: unknown) => (page as { content: { buffer: unknown[] } }).content.buffer;
+    const first = doc.page;
+    doc.font('regular').text('one').text('two');
+    expect(chunks(first).length).toBeGreaterThan(1);
+    doc.addPage();
+    expect(chunks(first)).toHaveLength(1);
+
+    const font = (doc as unknown as { _font: { layoutCache: object } })._font;
+    for (let i = 0; i < 3500; i++) doc.widthOfString(`w${i}`);
+    expect(Object.keys(font.layoutCache).length).toBeLessThanOrEqual(3000);
+    doc.end();
+  });
+});
+
 describe('fast text layout (D78)', () => {
   it('turns off contextual alternates on every face, keeping pdfkit’s word cache', async () => {
     const PDFDocument = (await import('pdfkit')).default;
