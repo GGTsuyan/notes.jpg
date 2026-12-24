@@ -6,6 +6,9 @@ import {
   ConcurrencyGate,
   createRateLimiter,
   limitContentLength,
+  receiveWithin,
+  UPLOAD_MS,
+  waitingRoom,
   type RateLimitStoreFactory,
 } from '../middleware/limits.js';
 import { DEFAULT_IMPORT_LIMITS, importStudyFile, type ImportLimits } from '../import/extract.js';
@@ -88,7 +91,7 @@ export function importRouter({ config, limits, rateLimitStore, gate }: ImportRou
     new ConcurrencyGate({
       name: 'import',
       max: config.concurrency.import,
-      maxQueue: 2,
+      maxQueue: config.concurrency.importQueue,
       retryAfterSeconds: 10,
     });
   const sizeCheck = limitContentLength(
@@ -100,7 +103,9 @@ export function importRouter({ config, limits, rateLimitStore, gate }: ImportRou
     '/import',
     limiter,
     sizeCheck,
+    waitingRoom,
     importGate.middleware(),
+    receiveWithin(UPLOAD_MS),
     importUpload(config.limits.importMaxBytes),
     (req, res) => {
       const file = req.file;

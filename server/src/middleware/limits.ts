@@ -1,5 +1,5 @@
 import type { RequestHandler } from 'express';
-import { rateLimit, type Store } from 'express-rate-limit';
+import { rateLimit, type RateLimitRequestHandler, type Store } from 'express-rate-limit';
 import type { ApiErrorBody, ApiErrorCode } from '@notes-jpg/shared';
 import { HttpError } from '../errors.js';
 
@@ -38,7 +38,7 @@ function errorBody(code: ApiErrorCode, message: string): ApiErrorBody {
 export function createRateLimiter(
   policy: RateLimitPolicy,
   storeFactory?: RateLimitStoreFactory,
-): RequestHandler {
+): RateLimitRequestHandler {
   const store = storeFactory?.(policy.name);
   return rateLimit({
     windowMs: policy.windowMs,
@@ -176,6 +176,32 @@ export function limitContentLength(maxBytes: number, message: string): RequestHa
       next(new HttpError(413, 'PAYLOAD_TOO_LARGE', message));
       return;
     }
+    next();
+  };
+}
+
+/** Longest silence while a request waits for its slot. The server-wide timeout is too short. */
+const WAITING_ROOM_MS = 15 * 60_000;
+
+/** Goes before a gate: keeps the connection open while its turn is not there yet. */
+export const waitingRoom: RequestHandler = (_req, res, next) => {
+  // Node goes back to the server-wide idle timeout for the next request on this connection.
+  res.setTimeout(WAITING_ROOM_MS);
+  next();
+};
+
+/** Time to send the body once the slot is taken, as a stalled one would block it for others. */
+export const UPLOAD_MS = 5 * 60_000;
+
+export function receiveWithin(ms: number): RequestHandler {
+  return (req, res, next) => {
+    const timer = setTimeout(() => {
+      // Also ends the body parser that is waiting for the rest.
+      if (!req.complete) req.destroy();
+    }, ms);
+    const stop = () => clearTimeout(timer);
+    req.once('end', stop);
+    res.once('close', stop);
     next();
   };
 }

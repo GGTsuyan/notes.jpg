@@ -218,7 +218,7 @@ describe('config and provider chain', () => {
       { warn: () => {} },
       { cloudflare: named('cloudflare'), microsoft: null },
     );
-    expect(p!.name).toBe('gemini>gemini>gemini>cloudflare>local');
+    expect(p!.name).toBe('gemini>gemini>gemini>gemini-next-minute>cloudflare>local');
   });
 
   it('a recitation stop skips the backup Gemini models in the default chain', async () => {

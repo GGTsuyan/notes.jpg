@@ -415,7 +415,7 @@ test.describe('error states', () => {
     await context.setOffline(false);
   });
 
-  test('opening a file: 413 from the real server limit message, 429, 503 and offline', async ({
+  test('opening a file: 413 from the real server limit message, 429 and offline', async ({
     page,
     context,
   }) => {
@@ -423,7 +423,6 @@ test.describe('error states', () => {
     const cases: [number, string, RegExp][] = [
       [413, 'PAYLOAD_TOO_LARGE', /larger than the 40 MB limit/],
       [429, 'RATE_LIMITED', /Too many requests/],
-      [503, 'SERVER_BUSY', /busy/],
     ];
     for (const [status, code, message] of cases) {
       await page.route('**/api/import', (r) =>

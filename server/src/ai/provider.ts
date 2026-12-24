@@ -6,6 +6,8 @@ export type ExtractionInput = PreparedUpload;
 export interface ExtractOptions {
   /** Aborted when the client disconnects. Providers also apply their own timeout. */
   signal?: AbortSignal;
+  /** The built-in reader has the upload: called with how many are before it, 0 when it starts. */
+  onBuiltIn?: (ahead: number) => void;
 }
 
 /**

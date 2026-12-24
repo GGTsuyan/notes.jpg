@@ -3,11 +3,13 @@ import {
   ClientConfigSchema,
   DEFAULT_UPLOAD_LIMITS,
   ImportResponseSchema,
+  PLACE_HEADER,
   parseStudyData,
   type ClientConfig,
   type ImportSource,
   type StudyData,
 } from '@notes-jpg/shared';
+import { fetchWhenFree, waitForTurn, watchReading, type WaitInfo } from './line';
 import { fetchWithWake } from './wake';
 
 /** Client-side error kinds in addition to the server's `ApiErrorCode`s. */
@@ -84,7 +86,9 @@ export function toApiError(status: number, code: string | undefined, serverMessa
     case 'RATE_LIMITED':
       return new ApiError(
         code,
-        'Too many requests in a short time. Wait a minute, then try again.',
+        serverMessage?.includes('today')
+          ? serverMessage
+          : 'Too many requests in a short time. Wait a minute, then try again.',
         status,
         true,
       );
@@ -147,6 +151,13 @@ export function toApiError(status: number, code: string | undefined, serverMessa
         status,
         true,
       );
+    case 'LINE_FULL':
+      return new ApiError(
+        code,
+        serverMessage || 'It’s very busy right now. Please try again in a few minutes.',
+        status,
+        true,
+      );
     case 'SERVER_BUSY':
       return busyOrServerError(status, code)!;
   }
@@ -188,29 +199,62 @@ export interface ProcessOptions {
    * answered and the response is being read and validated.
    */
   onPhase?: (phase: ProcessPhase) => void;
+  /** Called while waiting: in the line, or for the built-in reader. Null when that is over. */
+  onWait?: (wait: WaitInfo | null) => void;
   fetchImpl?: typeof fetch;
 }
 
+/** Times a lost turn is waited for again before the busy message is shown. */
+const MAX_REJOINS = 5;
+/** Room for the parts' headers in the announced size. */
+const MULTIPART_BYTES = 64 * 1024;
+
 /**
- * `POST /api/process` with multipart field `files` (one part per file, in page order).
+ * `POST /api/process` with multipart field `files` (one part per file, in page order), once it is
+ * this person's turn (`line.ts`).
  * Resolves with validated StudyData; rejects with ApiError (friendly message) otherwise.
  */
 export async function processNotes(
   files: readonly File[],
-  { signal, onPhase, fetchImpl = fetch }: ProcessOptions = {},
+  { signal, onPhase, onWait, fetchImpl = fetch }: ProcessOptions = {},
 ): Promise<StudyData> {
   const body = new FormData();
   for (const file of files) body.append('files', file, file.name);
 
   onPhase?.('uploading');
+  const bytes = files.reduce((n, f) => n + f.size, MULTIPART_BYTES);
   let res: Response;
+  let error: { code?: string; message?: string } = {};
   try {
-    res = await fetchWithWake(fetchImpl, '/api/process', {
-      method: 'POST',
-      body,
-      signal,
-      headers: { Accept: 'application/json' },
-    });
+    for (let rejoins = 0; ; rejoins++) {
+      const turn = await waitForTurn(bytes, { signal, fetchImpl, onWait });
+      if (turn instanceof Response) {
+        res = turn;
+        error = await readErrorBody(res);
+        break;
+      }
+      const watching = new AbortController();
+      if (turn !== undefined) {
+        void watchReading(turn, { signal: watching.signal, fetchImpl, onWait });
+      }
+      try {
+        res = await fetchWithWake(fetchImpl, '/api/process', {
+          method: 'POST',
+          body,
+          signal,
+          headers: {
+            Accept: 'application/json',
+            ...(turn === undefined ? {} : { [PLACE_HEADER]: turn }),
+          },
+        });
+      } finally {
+        watching.abort();
+      }
+      if (res.ok) break;
+      error = await readErrorBody(res);
+      // The turn was lost on the way: back in line.
+      if (error.code !== 'SERVER_BUSY' || turn === undefined || rejoins >= MAX_REJOINS) break;
+    }
   } catch (err) {
     if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
       throw new ApiError('ABORTED', 'Processing was cancelled.', 0, true);
@@ -218,10 +262,7 @@ export async function processNotes(
     throw networkError('send your pages');
   }
 
-  if (!res.ok) {
-    const { code, message } = await readErrorBody(res);
-    throw toApiError(res.status, code, message);
-  }
+  if (!res.ok) throw toApiError(res.status, error.code, error.message);
 
   onPhase?.('processing');
   return readStudyData(res, signal);
@@ -288,7 +329,13 @@ export function foundNothing(data: StudyData): boolean {
 
 /** Failures after which typing the text is offered: no reader could read the pages. Not after a
  * safety stop (CONTENT_DECLINED), and not for a problem with the upload or the connection. */
-const TYPING_HELPS = new Set(['AI_ERROR', 'AI_NOT_CONFIGURED', 'QUOTA_EXCEEDED', 'NO_TEXT']);
+const TYPING_HELPS = new Set([
+  'AI_ERROR',
+  'AI_NOT_CONFIGURED',
+  'QUOTA_EXCEEDED',
+  'NO_TEXT',
+  'LINE_FULL',
+]);
 export const canTypeInstead = (code: string | undefined) =>
   code !== undefined && TYPING_HELPS.has(code);
 
@@ -340,7 +387,7 @@ export async function exportStudyFile(
     };
   }
   try {
-    res = await fetchWithWake(fetchImpl, `/api/export/${format}`, init);
+    res = await fetchWhenFree(fetchImpl, `/api/export/${format}`, init);
   } catch (err) {
     if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
       throw new ApiError('ABORTED', 'The export was cancelled.', 0, true);
@@ -433,7 +480,7 @@ export async function importStudyFile(
   body.append('file', file, file.name);
   let res: Response;
   try {
-    res = await fetchWithWake(fetchImpl, '/api/import', {
+    res = await fetchWhenFree(fetchImpl, '/api/import', {
       method: 'POST',
       body,
       signal,

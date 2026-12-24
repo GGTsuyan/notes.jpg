@@ -1,4 +1,4 @@
-import { Router, type Request, type RequestHandler, type Response } from 'express';
+import express, { Router, type Request, type RequestHandler, type Response } from 'express';
 import multer from 'multer';
 import { DEFAULT_UPLOAD_LIMITS, StudyDataSchema, slugify, type StudyData } from '@notes-jpg/shared';
 import { HttpError } from '../errors.js';
@@ -7,7 +7,13 @@ import { renderStudyHtml } from '../exports/html.js';
 import type { OriginalFile } from '../exports/package.js';
 import { releaseBuffer } from '../exports/release.js';
 import { InlineRunner, type ExportRunner } from '../exports/runner.js';
-import { limitContentLength, type ConcurrencyGate } from '../middleware/limits.js';
+import {
+  limitContentLength,
+  receiveWithin,
+  UPLOAD_MS,
+  waitingRoom,
+  type ConcurrencyGate,
+} from '../middleware/limits.js';
 import { detectFileKind } from '../upload/signature.js';
 
 /**
@@ -188,13 +194,19 @@ const pass: RequestHandler = (_req, _res, next) => next();
  * File exports generated from validated StudyData (D10, D55, D62). No AI involved.
  * Body = StudyData JSON. `/export/zip` and `/export/jpg` also accept multipart: field `data` (StudyData JSON
  * text) + optional `originals` files (JPEG/PNG/PDF by magic bytes, upload limits).
- * Order per request: rate limit → concurrency slot → size check → body → validation → build.
+ * Order per request: rate limit → size check → concurrency slot → body → validation → build.
  */
 export function exportRouter(deps: ExportRouteDeps | ExportLimits = DEFAULT_UPLOAD_LIMITS): Router {
   const options: ExportRouteDeps = 'limits' in deps ? deps : { limits: deps };
   const { limits } = options;
   const runner = options.runner ?? new InlineRunner();
-  const gate = options.gate?.middleware() ?? pass;
+  // The body (JSON or files) stays with the sender until there is a free builder.
+  const gate: RequestHandler[] = [
+    waitingRoom,
+    options.gate?.middleware() ?? pass,
+    receiveWithin(UPLOAD_MS),
+  ];
+  const json = express.json({ limit: DATA_FIELD_BYTES });
   const light = options.lightLimiter ?? pass;
   const heavy = options.buildLimiter ?? pass;
   const maxUpload = limits.maxUploadBytes ?? limits.maxFiles * limits.maxFileBytes;
@@ -225,7 +237,7 @@ export function exportRouter(deps: ExportRouteDeps | ExportLimits = DEFAULT_UPLO
   });
 
   for (const format of ['pdf', 'docx'] as const) {
-    router.post(`/export/${format}`, light, gate, async (req, res) => {
+    router.post(`/export/${format}`, light, ...gate, json, async (req, res) => {
       const data = StudyDataSchema.parse(req.body);
       const file = await build(res, { format, data });
       sendFile(res, format, data.title, file);
@@ -238,8 +250,9 @@ export function exportRouter(deps: ExportRouteDeps | ExportLimits = DEFAULT_UPLO
     router.post(
       `/export/${format}`,
       heavy,
-      gate,
       sizeCheck,
+      ...gate,
+      json,
       originalsUpload(limits),
       async (req, res) => {
         const { data, originals } = readDataAndOriginals(req, maxUpload);

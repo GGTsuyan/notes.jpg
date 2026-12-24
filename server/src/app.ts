@@ -6,6 +6,7 @@ import { LocalReader } from './ai/local/index.js';
 import { MicrosoftProvider } from './ai/microsoft.js';
 import { AiOutputError, normalizeStudyData } from './ai/normalize.js';
 import { AiProviderError, type AiProvider } from './ai/provider.js';
+import { ModelPace, PACE_WAIT_MS, PaceGroup } from './ai/pace.js';
 import type { Config } from './config.js';
 import { createErrorHandler, notFoundHandler, type Logger } from './middleware/errors.js';
 import { InlineRunner, WorkerPool, type ExportRunner } from './exports/runner.js';
@@ -14,6 +15,7 @@ import {
   createRateLimiter,
   type RateLimitStoreFactory,
 } from './middleware/limits.js';
+import { WaitingLine } from './queue.js';
 import { DailyQuota } from './quota.js';
 import { configRouter } from './routes/config.js';
 import { exportRouter } from './routes/export.js';
@@ -23,6 +25,8 @@ import { processRouter } from './routes/process.js';
 import { textRouter } from './routes/text.js';
 import { clientRouter, defaultClientDist, securityHeaders } from './security.js';
 import { readServerVersion } from './version.js';
+
+const WAITING_EXPORTS = /^\/api\/export\/(?:pdf|docx|zip|jpg)\/?$/i;
 
 /** Max JSON body size (StudyData exports are posted as JSON). */
 export const JSON_BODY_LIMIT = '5mb';
@@ -144,6 +148,94 @@ const backupLinks = ({ cloudflare, microsoft }: OutsideBackups): ChainLink[] =>
     .filter((provider) => provider !== null)
     .map((provider) => ({ provider: usable(provider), remote: true }));
 
+/** One model of the chain with its own allowance per minute (D109). */
+interface PacedModel {
+  provider: AiProvider;
+  pace: ModelPace;
+}
+
+/** The Gemini models from config, in order. One set per app: the counts are shared by all reads. */
+export function createGeminiModels(config: Config): PacedModel[] {
+  const { apiKey, model, fallbackModels, timeoutMs, perMinute } = config.gemini;
+  if (!apiKey) return [];
+  return [model, ...fallbackModels].map((m) => {
+    const pace = new ModelPace(perMinute);
+    const gemini = new GeminiProvider({
+      apiKey,
+      model: m,
+      timeoutMs,
+      mayRequest: () => pace.take(),
+      onLimit: (ms) => pace.rest(ms),
+    });
+    return { pace, provider: usable(gemini) };
+  });
+}
+
+/**
+ * The models in order, each passed over while its minute is full or it asked to be left alone.
+ * When all of them are only full, a last link waits for the next free request, as the readers after
+ * it are slower or have a small daily allowance.
+ */
+export function pacedLinks(
+  models: readonly PacedModel[],
+  sleep: (ms: number, signal?: AbortSignal) => Promise<void> = abortableSleep,
+): ChainLink[] {
+  if (models.length === 0) return [];
+  const group = new PaceGroup(models.map((m) => m.pace));
+  const links: ChainLink[] = models.map(({ provider, pace }) => ({
+    provider,
+    remote: true,
+    family: 'gemini',
+    skip: () =>
+      pace.room() > 0
+        ? null
+        : new AiProviderError(
+            pace.resting ? 'quota' : 'busy',
+            pace.resting ? 'limit reached a moment ago' : 'no requests left this minute',
+          ),
+  }));
+  const patient: AiProvider = {
+    name: 'gemini-next-minute',
+    async extract(input, options = {}) {
+      const deadline = performance.now() + PACE_WAIT_MS;
+      for (;;) {
+        const free = models.find((m) => m.pace.room() > 0);
+        if (free) return free.provider.extract(input, options);
+        const wait = Math.max(50, group.opensInMs(1));
+        if (performance.now() + wait > deadline) {
+          throw new AiProviderError('busy', 'no requests left this minute');
+        }
+        await sleep(wait, options.signal);
+      }
+    },
+  };
+  links.push({
+    provider: patient,
+    remote: true,
+    family: 'gemini',
+    skip: () =>
+      group.room() === 0 && group.opensInMs(1) <= PACE_WAIT_MS
+        ? null
+        : new AiProviderError('busy', 'nothing to wait for'),
+  });
+  return links;
+}
+
+function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const left = () => {
+      clearTimeout(timer);
+      reject(new AiProviderError('aborted', 'Client disconnected'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', left);
+      resolve();
+    }, ms);
+    if (signal?.aborted) left();
+    else signal?.addEventListener('abort', left, { once: true });
+  });
+}
+
 /**
  * Default provider from config: the main Gemini model, then the backup Gemini models, then
  * Cloudflare (D93), Microsoft (D98) and the local reader. No outside reader → none (→ 503).
@@ -156,15 +248,10 @@ export function createDefaultProvider(
     cloudflare: createCloudflareProvider(config),
     microsoft: createMicrosoftProvider(config, logger),
   },
+  models: readonly PacedModel[] = createGeminiModels(config),
 ): AiProvider | null {
-  const { apiKey, model, fallbackModels, timeoutMs } = config.gemini;
-  const chain: ChainLink[] = apiKey
-    ? [model, ...fallbackModels].map((m) => ({
-        provider: usable(new GeminiProvider({ apiKey, model: m, timeoutMs })),
-        remote: true,
-        family: 'gemini',
-      }))
-    : [];
+  const { timeoutMs } = config.gemini;
+  const chain = pacedLinks(models);
   chain.push(...backupLinks(backups));
   if (chain.length === 0) return null;
   if (local) chain.push({ provider: local, remote: false });
@@ -200,9 +287,10 @@ export function createApp(deps: AppDeps): Express {
     cloudflare: own ? createCloudflareProvider(config) : null,
     microsoft: own ? createMicrosoftProvider(config, chainLogger) : null,
   };
+  const models = own ? createGeminiModels(config) : [];
   const provider =
     deps.aiProvider === undefined
-      ? createDefaultProvider(config, local, chainLogger, backups)
+      ? createDefaultProvider(config, local, chainLogger, backups, models)
       : deps.aiProvider;
   const afterQuota = createAfterQuotaProvider(config, backups, local, chainLogger);
   const app = express();
@@ -212,7 +300,9 @@ export function createApp(deps: AppDeps): Express {
   app.set('trust proxy', config.trustProxy);
 
   app.use(securityHeaders());
-  app.use(express.json({ limit: JSON_BODY_LIMIT }));
+  // Not for the files that wait for a free builder: their router reads the body after the wait.
+  const json = express.json({ limit: JSON_BODY_LIMIT });
+  app.use((req, res, next) => (WAITING_EXPORTS.test(req.path) ? next() : json(req, res, next)));
 
   const store = deps.rateLimitStore;
   const exportRunner = deps.exportRunner ?? createExportRunner(config);
@@ -223,6 +313,18 @@ export function createApp(deps: AppDeps): Express {
     retryAfterSeconds: 15,
     message: 'Several files are being made right now. Please try again in a few seconds.',
   });
+  const quota = deps.quota ?? new DailyQuota(config.limits.dailyQuota, now);
+  const pace = new PaceGroup(models.map((m) => m.pace));
+  // Once the day's reads are used up, Gemini isn't asked, so its minutes don't matter either.
+  const paced = () => models.length > 0 && quota.remaining() > 0;
+  const line = new WaitingLine({
+    slots: config.concurrency.ai,
+    maxBytes: config.concurrency.aiTotalBytes,
+    maxWaiting: config.concurrency.lineMax,
+    maxPerNetwork: Math.ceil(config.concurrency.lineMax / 2),
+    room: () => (paced() ? pace.room() : Infinity),
+    opensInMs: (nth) => (paced() ? pace.opensInMs(nth) : 0),
+  });
 
   const api = express.Router();
   api.use(healthRouter(config, deps.version ?? readServerVersion()));
@@ -232,7 +334,8 @@ export function createApp(deps: AppDeps): Express {
       config,
       provider,
       localProvider: provider ? afterQuota : null,
-      quota: deps.quota ?? new DailyQuota(config.limits.dailyQuota, now),
+      quota,
+      line,
       logger,
       now,
       ...(store ? { rateLimitStore: store } : {}),

@@ -653,6 +653,9 @@ export function SessionProvider({
         signal,
         fetchImpl,
         onPhase: (phase) => dispatch({ type: 'setStatus', status: phase }),
+        onWait: (wait) => {
+          if (!signal.aborted) dispatch({ type: 'setWait', wait });
+        },
       });
       if (foundNothing(data)) {
         throw new ApiError(

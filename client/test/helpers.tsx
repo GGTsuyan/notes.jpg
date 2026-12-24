@@ -10,16 +10,27 @@ function LocationProbe() {
   return <div data-testid="location">{location.pathname}</div>;
 }
 
+/** Every `/api/queue` request gets its turn at once; everything else goes to `fetchImpl`. */
+export function withFreeLine(fetchImpl: typeof fetch): typeof fetch {
+  return (input, init) =>
+    String(input).startsWith('/api/queue')
+      ? Promise.resolve(jsonResponse(200, { id: 'place', state: 'ready' }))
+      : fetchImpl(input, init);
+}
+
 export function renderApp(
   path: string,
   {
     initialState,
     fetchImpl,
     draftDebounceMs,
+    answersQueue = false,
   }: {
     initialState?: Partial<SessionState>;
     fetchImpl?: typeof fetch;
     draftDebounceMs?: number;
+    /** `fetchImpl` also plays the waiting line (default: it is always free). */
+    answersQueue?: boolean;
   } = {},
 ) {
   return render(
@@ -27,7 +38,7 @@ export function renderApp(
       <SessionProvider
         initialState={initialState}
         loadConfig={false}
-        fetchImpl={fetchImpl}
+        fetchImpl={fetchImpl && !answersQueue ? withFreeLine(fetchImpl) : fetchImpl}
         draftDebounceMs={draftDebounceMs}
       >
         <App />

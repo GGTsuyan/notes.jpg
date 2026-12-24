@@ -1,6 +1,7 @@
 import type { StudyData } from '@notes-jpg/shared';
 import type { SessionOrigin } from '../lib/exportFiles';
 import type { UploadItem } from '../lib/files';
+import type { WaitInfo } from '../lib/line';
 import { applyStudyEdit, type StudyEdit } from './studyEdits';
 
 export type ProcessingStatus = 'idle' | 'uploading' | 'processing' | 'error';
@@ -15,6 +16,8 @@ export interface SessionState {
   /** Uploaded files in page order. */
   files: UploadItem[];
   status: ProcessingStatus;
+  /** Set while the pages wait for their turn (status `uploading`). */
+  wait: WaitInfo | null;
   error: ProcessingError | null;
   /** Current study data (from processing, or restored from the localStorage draft). */
   studyData: StudyData | null;
@@ -43,6 +46,7 @@ export type SessionAction =
   | { type: 'moveFile'; id: string; toIndex: number }
   | { type: 'setPageCount'; id: string; pageCount: number }
   | { type: 'setStatus'; status: ProcessingStatus; error?: ProcessingError | null }
+  | { type: 'setWait'; wait: WaitInfo | null }
   | { type: 'setStudyData'; data: StudyData | null }
   /** A content edit on the StudyData draft; `at` (ISO time) becomes `updatedAt`. */
   | { type: 'editStudy'; edit: StudyEdit; at: string }
@@ -70,6 +74,7 @@ export interface RemovedFile {
 export const initialSessionState: SessionState = {
   files: [],
   status: 'idle',
+  wait: null,
   error: null,
   studyData: null,
   origin: null,
@@ -126,7 +131,10 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         ),
       };
     case 'setStatus':
-      return { ...state, status: action.status, error: action.error ?? null };
+      return { ...state, status: action.status, wait: null, error: action.error ?? null };
+    case 'setWait':
+      // A late answer must not bring the waiting screen back.
+      return state.status === 'uploading' ? { ...state, wait: action.wait } : state;
     case 'setStudyData':
       // Fresh data from processing starts a new session: it no longer comes from an opened file.
       return { ...state, studyData: action.data, origin: null, keptOriginals: [] };

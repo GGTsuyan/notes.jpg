@@ -80,6 +80,8 @@ const EnvSchema = z.object({
   AZURE_DOCUMENT_KEY: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
   /** Azure pages per UTC day (the free tier allows 500 a month). */
   AZURE_DOCUMENT_DAILY_PAGES: intInRange(1, 10_000, 15),
+  /** Requests per minute to each Gemini model, just under the free limit (D109). */
+  GEMINI_PER_MINUTE: intInRange(1, 10_000, 12),
   /** Read notes without AI (OCR / PDF text) when every Gemini model fails or the quota is used up. */
   LOCAL_FALLBACK: z.preprocess(emptyToUndefined, z.enum(['true', 'false']).default('true')),
   AI_TIMEOUT_MS: intInRange(5_000, 600_000, 90_000),
@@ -91,22 +93,28 @@ const EnvSchema = z.object({
   MAX_UPLOAD_MB: intInRange(1, 500, 50),
   DAILY_QUOTA: intInRange(1, 1_000_000, 200),
   /** Per-IP limits (per minute unless noted). Counters are per process (D79). */
-  RATE_LIMIT_PER_MIN: intInRange(1, 10_000, 10),
-  AI_PER_IP_PER_DAY: intInRange(1, 1_000_000, 50),
+  RATE_LIMIT_PER_MIN: intInRange(1, 10_000, 40),
+  AI_PER_IP_PER_DAY: intInRange(1, 1_000_000, 60),
   RATE_LIMIT_IMPORT_PER_MIN: intInRange(1, 10_000, 10),
   RATE_LIMIT_EXPORT_PER_MIN: intInRange(1, 10_000, 30),
   RATE_LIMIT_BUILD_PER_MIN: intInRange(1, 10_000, 10),
   /** Concurrency caps (memory protection, D80). */
-  AI_CONCURRENCY: intInRange(1, 32, 2),
+  AI_CONCURRENCY: intInRange(1, 32, 6),
+  /** Declared MB of all uploads being read at once; one upload alone is always accepted. */
+  AI_TOTAL_UPLOAD_MB: intInRange(1, 2_000, 100),
+  /** People who can wait in line for a read (D108). */
+  LINE_MAX: intInRange(1, 10_000, 200),
   IMPORT_CONCURRENCY: intInRange(1, 32, 2),
   EXPORT_CONCURRENCY: intInRange(1, 16, 1),
-  EXPORT_QUEUE: intInRange(0, 100, 4),
+  EXPORT_QUEUE: intInRange(0, 100, 20),
+  IMPORT_QUEUE: intInRange(0, 100, 20),
   EXPORT_TIMEOUT_MS: intInRange(5_000, 600_000, 60_000),
   /** Build exports in worker threads (default) or on the main thread ("false"). */
   EXPORT_WORKERS: z.preprocess(emptyToUndefined, z.enum(['true', 'false']).default('true')),
   /** HTTP server timeouts (slow-client protection). */
   HEADERS_TIMEOUT_MS: intInRange(1_000, 120_000, 20_000),
-  REQUEST_TIMEOUT_MS: intInRange(5_000, 3_600_000, 300_000),
+  /** The wait for a free builder included; the upload itself gets 5 minutes (`receiveWithin`). */
+  REQUEST_TIMEOUT_MS: intInRange(5_000, 3_600_000, 900_000),
   /**
    * Express `trust proxy`: "false", "true" (never behind an untrusted network), a hop count such
    * as "1", or a comma list of addresses/subnets/presets ("loopback, 10.0.0.0/8"). Default: 1 in
@@ -158,6 +166,8 @@ export interface Config {
     fallbackModels: string[];
     /** Abort a Gemini request after this many milliseconds. */
     timeoutMs: number;
+    /** Requests per minute to each model. */
+    perMinute: number;
   };
   /** Backup AI on Cloudflare Workers AI; null when not configured. Token is server-side only. */
   cloudflare: { accountId: string; apiToken: string; model: string; dailyLimit: number } | null;
@@ -187,7 +197,13 @@ export interface Config {
   };
   concurrency: {
     ai: number;
+    /** Declared bytes of all uploads being read at once. */
+    aiTotalBytes: number;
+    /** People waiting for a read. */
+    lineMax: number;
     import: number;
+    /** Requests to open a file allowed to wait; more → 503 SERVER_BUSY. */
+    importQueue: number;
     /** Export builds running at once (= worker threads). */
     export: number;
     /** Export requests allowed to wait for a free builder; more → 503 SERVER_BUSY. */
@@ -224,6 +240,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       model: e.GEMINI_MODEL,
       fallbackModels: e.GEMINI_FALLBACK_MODELS.filter((m) => m !== e.GEMINI_MODEL),
       timeoutMs: e.AI_TIMEOUT_MS,
+      perMinute: e.GEMINI_PER_MINUTE,
     },
     cloudflare:
       e.CLOUDFLARE_ACCOUNT_ID && e.CLOUDFLARE_API_TOKEN
@@ -262,7 +279,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     },
     concurrency: {
       ai: e.AI_CONCURRENCY,
+      aiTotalBytes: e.AI_TOTAL_UPLOAD_MB * 1024 * 1024,
+      lineMax: e.LINE_MAX,
       import: e.IMPORT_CONCURRENCY,
+      importQueue: e.IMPORT_QUEUE,
       export: e.EXPORT_CONCURRENCY,
       exportQueue: e.EXPORT_QUEUE,
       exportTimeoutMs: e.EXPORT_TIMEOUT_MS,

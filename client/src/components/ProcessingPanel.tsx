@@ -1,29 +1,33 @@
 import { Check, CircleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ProcessingError, ProcessingStatus } from '../state/reducer';
+import { aboutTime, type WaitInfo } from '../lib/line';
 import { useServerWaking } from '../lib/wake';
 import { canTypeInstead } from '../lib/api';
 import { ghostButton, ICON_STROKE, primaryButton, secondaryButton } from './ui';
 
 interface ProcessingPanelProps {
   status: Exclude<ProcessingStatus, 'idle'>;
+  /** Waiting for a turn, or for the built-in reader. */
+  wait: WaitInfo | null;
   error: ProcessingError | null;
   fileCount: number;
   onCancel: () => void;
   onRetry: () => void;
   onDismiss: () => void;
-  /** Opens the typing screen; offered when no reader could read the pages. */
+  /** Opens the typing screen; offered when no reader could read the pages, and while waiting. */
   onType: () => void;
 }
 
 /**
  * Shows the stages of a `/api/process` request, or an error with retry. Only stages the code
  * really knows about are shown (no percentages): the server waking up (lib/wake.ts), the request
- * (status `uploading`: light copies are made, sent and read; the server answers when it's done)
+ * (status `uploading`: the wait in line, then light copies are made, sent and read; the server answers when it's done)
  * and checking the answer (status `processing`).
  */
 export function ProcessingPanel({
   status,
+  wait,
   error,
   fileCount,
   onCancel,
@@ -88,23 +92,54 @@ export function ProcessingPanel({
     );
   }
   // Mounted fresh for every run (the error branch above unmounts it), so the clock restarts.
-  return <Progress status={status} fileCount={fileCount} onCancel={onCancel} />;
+  return (
+    <Progress
+      status={status}
+      wait={wait}
+      fileCount={fileCount}
+      onCancel={onCancel}
+      onType={onType}
+    />
+  );
+}
+
+function waitLabel(wait: WaitInfo): string {
+  if (wait.kind === 'line') return `You’re number ${wait.position} in line`;
+  return wait.ahead === 0
+    ? 'Reading your pages on our own server…'
+    : `You’re number ${wait.ahead + 1} for our own reader`;
+}
+
+function waitDetail(wait: WaitInfo): string {
+  if (wait.kind === 'line') {
+    return `${aboutTime(wait.seconds)}. It starts by itself, so keep this page open.`;
+  }
+  return wait.ahead === 0
+    ? 'The usual reader is busy, so this takes longer: up to 3 minutes.'
+    : `${aboutTime(wait.seconds)}. The usual reader is busy, so this takes longer.`;
 }
 
 type StageState = 'done' | 'current' | 'next';
 
 function Progress({
   status,
+  wait,
   fileCount,
   onCancel,
+  onType,
 }: {
   status: 'uploading' | 'processing';
+  wait: WaitInfo | null;
   fileCount: number;
   onCancel: () => void;
+  onType: () => void;
 }) {
   const waking = useServerWaking();
   const [sawWaking, setSawWaking] = useState(waking);
   if (waking && !sawWaking) setSawWaking(true);
+  const inLine = wait?.kind === 'line';
+  const [sawLine, setSawLine] = useState(inLine);
+  if (inLine && !sawLine) setSawLine(true);
   const elapsed = useElapsedSeconds();
   const files = `${fileCount} ${fileCount === 1 ? 'file' : 'files'}`;
 
@@ -116,11 +151,18 @@ function Progress({
       state: waking ? 'current' : 'done',
     });
   }
+  if (sawLine) {
+    stages.push({
+      key: 'line',
+      label: 'Wait in line',
+      state: !inLine ? 'done' : waking ? 'next' : 'current',
+    });
+  }
   stages.push(
     {
       key: 'read',
       label: `Upload and read ${files}`,
-      state: status === 'processing' ? 'done' : waking ? 'next' : 'current',
+      state: status === 'processing' ? 'done' : waking || inLine ? 'next' : 'current',
     },
     {
       key: 'check',
@@ -131,14 +173,18 @@ function Progress({
 
   const label = waking
     ? 'Waking up the server…'
-    : status === 'uploading'
-      ? `Uploading and reading ${files}…`
-      : 'Preparing your study materials…';
+    : wait
+      ? waitLabel(wait)
+      : status === 'uploading'
+        ? `Uploading and reading ${files}…`
+        : 'Preparing your study materials…';
   const detail = waking
     ? 'It sleeps when idle and takes about a minute to start. Your pages are kept.'
-    : status === 'uploading'
-      ? 'This can take up to a minute. You can cancel at any time.'
-      : 'Almost done.';
+    : wait
+      ? waitDetail(wait)
+      : status === 'uploading'
+        ? 'This can take up to a minute. You can cancel at any time.'
+        : 'Almost done.';
 
   return (
     <div className="panel p-5">
@@ -146,8 +192,10 @@ function Progress({
         <div className="min-w-0">
           <div role="status" aria-live="polite">
             <p className="text-ui font-medium text-ink">{label}</p>
-            <p className="mt-0.5 text-small text-ink-subtle">{detail}</p>
+            {wait ? null : <p className="mt-0.5 text-small text-ink-subtle">{detail}</p>}
           </div>
+          {/* Changes often, so it isn't announced each time; the place in line is. */}
+          {wait ? <p className="mt-0.5 text-small text-ink-subtle">{detail}</p> : null}
           <ol aria-label="Processing stages" className="mt-3 space-y-1.5">
             {stages.map((stage) => (
               <li
@@ -177,6 +225,11 @@ function Progress({
           >
             {formatElapsed(elapsed)}
           </span>
+          {wait ? (
+            <button type="button" className={ghostButton} onClick={onType}>
+              Type the text
+            </button>
+          ) : null}
           <button type="button" className={secondaryButton} onClick={onCancel}>
             Cancel
           </button>

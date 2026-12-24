@@ -128,6 +128,7 @@ export function AddPagesPage() {
       typingUrls.current.push(url);
       return { id: fileSignature(s.file), file: s.file, kind: s.kind, url };
     });
+    if (busy) cancel();
     dismissError();
     setTyping(items);
   };
@@ -238,6 +239,7 @@ export function AddPagesPage() {
         (state.status === 'error' && attempted) ? (
           <ProcessingPanel
             status={state.status}
+            wait={state.wait}
             error={state.error}
             fileCount={selected.length}
             onCancel={cancel}

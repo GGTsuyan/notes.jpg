@@ -36,6 +36,7 @@ describe('loadConfig', () => {
       model: 'gemini-x',
       fallbackModels: ['gemini-3.6-flash', 'gemini-3.1-flash-lite'],
       timeoutMs: 30_000,
+      perMinute: 12,
     });
     expect(config.localFallback).toBe(true);
     expect(config.limits).toMatchObject({
@@ -52,21 +53,24 @@ describe('loadConfig', () => {
     const c = loadConfig({});
     expect(c.limits).toMatchObject({
       maxUploadBytes: 50 * 1024 * 1024,
-      rateLimitPerMin: 10,
-      aiPerIpPerDay: 50,
+      rateLimitPerMin: 40,
+      aiPerIpPerDay: 60,
       importPerMin: 10,
       exportPerMin: 30,
       buildPerMin: 10,
     });
     expect(c.concurrency).toEqual({
-      ai: 2,
+      ai: 6,
+      aiTotalBytes: 100 * 1024 * 1024,
+      lineMax: 200,
       import: 2,
+      importQueue: 20,
       export: 1,
-      exportQueue: 4,
+      exportQueue: 20,
       exportTimeoutMs: 60_000,
       exportWorkers: true,
     });
-    expect(c.server).toEqual({ headersTimeoutMs: 20_000, requestTimeoutMs: 300_000 });
+    expect(c.server).toEqual({ headersTimeoutMs: 20_000, requestTimeoutMs: 900_000 });
     expect(c.trustProxy).toBe(false);
     expect(loadConfig({ EXPORT_WORKERS: 'false' }).concurrency.exportWorkers).toBe(false);
   });

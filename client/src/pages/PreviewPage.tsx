@@ -359,12 +359,14 @@ export function PreviewPage() {
         <div className="mt-8">
           <ProcessingPanel
             status={state.status}
+            wait={state.wait}
             error={state.error}
             fileCount={total}
             onCancel={cancel}
             onRetry={() => void runProcess()}
             onDismiss={session.dismissError}
             onType={() => {
+              if (busy) cancel();
               session.dismissError();
               setTyping(true);
             }}

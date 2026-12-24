@@ -32,8 +32,26 @@ export interface GeminiProviderOptions {
    * network reset). Default [1500, 4000] = at most 2 retries. Pass [] to disable retries.
    */
   retryDelaysMs?: readonly number[];
+  /** Counts every request, retries included; false = the model's minute is full (D109). */
+  mayRequest?: () => boolean;
+  /** The model refused for its limit (HTTP 429): how long to leave it alone. */
+  onLimit?: (restMs: number) => void;
   /** For tests: replaces the jittered wait. Receives the wait in ms and the abort signal. */
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+}
+
+/** After a refusal that doesn't say when to come back. */
+const REST_MS = 60_000;
+/** The day's allowance is gone. When it comes back is up to Google, so it is tried now and then. */
+const REST_DAY_MS = 30 * 60_000;
+
+/** How long to leave a model alone after a 429, from Google's own answer where it says so. */
+export function restAfterLimit(raw: string): number {
+  if (/per_?day/i.test(raw)) return REST_DAY_MS;
+  const seconds = Number(
+    (/retryDelay\W+(\d+(?:\.\d+)?)s/.exec(raw) ?? /retry in (\d+(?:\.\d+)?)s/i.exec(raw))?.[1],
+  );
+  return Number.isFinite(seconds) ? Math.min(120_000, Math.max(5_000, seconds * 1000)) : REST_MS;
 }
 
 export const DEFAULT_RETRY_DELAYS_MS: readonly number[] = [1_500, 4_000];
@@ -93,8 +111,12 @@ export class GeminiProvider implements AiProvider {
   private readonly apiKey: string;
   private readonly retryDelaysMs: readonly number[];
   private readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
+  private readonly mayRequest: () => boolean;
+  private readonly onLimit: ((restMs: number) => void) | undefined;
 
   constructor(options: GeminiProviderOptions) {
+    this.mayRequest = options.mayRequest ?? (() => true);
+    this.onLimit = options.onLimit;
     this.apiKey = options.apiKey;
     this.model = options.model;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_AI_TIMEOUT_MS;
@@ -120,6 +142,9 @@ export class GeminiProvider implements AiProvider {
 
     let response: GenerateContentResponse | undefined;
     for (let attempt = 0; response === undefined; attempt++) {
+      if (!this.mayRequest()) {
+        throw new AiProviderError('busy', `${this.model}: no requests left this minute`);
+      }
       try {
         response = await raceAbort(this.client.generateContent(request), signal);
       } catch (err) {
@@ -157,11 +182,13 @@ export class GeminiProvider implements AiProvider {
     const message = redact(raw, this.apiKey).slice(0, 500);
     if (err instanceof ApiError) {
       if (err.status === 429 || /RESOURCE_EXHAUSTED/.test(raw)) {
+        this.onLimit?.(restAfterLimit(raw));
         return new AiProviderError('quota', `Gemini quota: ${message}`, err.status);
       }
       return new AiProviderError('upstream', `Gemini HTTP ${err.status}: ${message}`, err.status);
     }
     if (/RESOURCE_EXHAUSTED|\b429\b/.test(raw)) {
+      this.onLimit?.(restAfterLimit(raw));
       return new AiProviderError('quota', `Gemini quota: ${message}`);
     }
     if (err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError')) {

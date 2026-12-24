@@ -1,20 +1,26 @@
+import { PLACE_HEADER } from '@notes-jpg/shared';
 import { Router, type RequestHandler } from 'express';
+import { ipKeyGenerator } from 'express-rate-limit';
 import type { Config } from '../config.js';
 import { HttpError } from '../errors.js';
 import { processSocketTimeoutMs } from '../http.js';
 import type { Logger } from '../middleware/errors.js';
 import {
-  ConcurrencyGate,
   createRateLimiter,
   limitContentLength,
+  receiveWithin,
   secondsUntilUtcMidnight,
+  UPLOAD_MS,
   type RateLimitStoreFactory,
 } from '../middleware/limits.js';
 import { createUploadMiddleware } from '../middleware/upload.js';
 import { AiOutputError, normalizeStudyData } from '../ai/normalize.js';
+import { Turns } from '../ai/local/turns.js';
 import { AiProviderError, type AiProvider } from '../ai/provider.js';
+import { WaitingLine, type Visit } from '../queue.js';
 import type { DailyQuota } from '../quota.js';
 import { prepareUpload, type UploadedFile } from '../upload/prepare.js';
+import { queueRouter } from './queue.js';
 
 export interface ProcessRouteDeps {
   config: Config;
@@ -27,12 +33,18 @@ export interface ProcessRouteDeps {
   now: () => Date;
   /** Shared rate-limit store factory (several instances); default in-memory. */
   rateLimitStore?: RateLimitStoreFactory;
-  /** Concurrency gate (default: AI_CONCURRENCY slots, no queue). */
-  gate?: ConcurrencyGate;
+  /** The waiting line (default: from the config, without knowing the readers' limits). */
+  line?: WaitingLine;
 }
 
 const QUOTA_MESSAGE =
   'The free daily limit for reading notes has been reached. Please try again later (it resets daily).';
+
+const DAY_MESSAGE =
+  'You’ve reached today’s limit for reading notes from this network. Please try again tomorrow.';
+
+/** How long to try again after when every slot is taken. */
+const BUSY_RETRY_SECONDS = '10';
 
 const mb = (bytes: number) => `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MB`;
 
@@ -104,11 +116,16 @@ export function processRouter(deps: ProcessRouteDeps): Router {
       windowMs: 24 * 60 * 60_000,
       limit: config.limits.aiPerIpPerDay,
       countOnlySuccess: true,
-      message:
-        'You’ve reached today’s limit for reading notes from this network. Please try again tomorrow.',
+      message: DAY_MESSAGE,
     },
     deps.rateLimitStore,
   );
+  const usedUpToday: RequestHandler = async (req, _res, next) => {
+    // Only a look: joining the line is not a read.
+    const used = await perDay.getKey(ipKeyGenerator(req.ip ?? ''));
+    if ((used?.totalHits ?? 0) < config.limits.aiPerIpPerDay) return next();
+    next(new HttpError(429, 'RATE_LIMITED', DAY_MESSAGE, undefined, { 'Retry-After': '3600' }));
+  };
   const quotaError = () =>
     new HttpError(429, 'QUOTA_EXCEEDED', QUOTA_MESSAGE, undefined, {
       'Retry-After': String(secondsUntilUtcMidnight(deps.now())),
@@ -141,15 +158,57 @@ export function processRouter(deps: ProcessRouteDeps): Router {
     maxUpload + 64 * 1024, // multipart boundaries and headers
     `The upload is larger than the ${mb(maxUpload)} limit for one request. Upload fewer pages at a time.`,
   );
-  const gate =
-    deps.gate ??
-    new ConcurrencyGate({
-      name: 'ai',
-      max: config.concurrency.ai,
-      maxQueue: 0,
-      retryAfterSeconds: 20,
-      message: 'Other notes are being read right now. Please try again in a few seconds.',
+  const line =
+    deps.line ??
+    new WaitingLine({
+      slots: config.concurrency.ai,
+      maxBytes: config.concurrency.aiTotalBytes,
+      maxWaiting: config.concurrency.lineMax,
     });
+  router.use(
+    queueRouter({
+      line,
+      // Several tries per read are normal (a new place after a lost one).
+      limiter: createRateLimiter(
+        {
+          name: 'queue-minute',
+          windowMs: 60_000,
+          limit: 3 * config.limits.rateLimitPerMin,
+          message: 'Too many requests. Please wait a minute and try again.',
+        },
+        deps.rateLimitStore,
+      ),
+      checks: [requireAi, usedUpToday],
+      maxUploadBytes: maxUpload,
+    }),
+  );
+  const placeOf = (req: Parameters<RequestHandler>[0]) => req.get(PLACE_HEADER) || undefined;
+  /** Joining the line was limited already, and the line decides the pace. */
+  const perMinuteWithoutPlace: RequestHandler = (req, res, next) =>
+    line.isReady(placeOf(req)) ? next() : perMinute(req, res, next);
+
+  /** Takes the slot before the body is read, and frees it exactly once when the response ends. */
+  const enterLine: RequestHandler = (req, res, next) => {
+    const declared = Number(req.headers['content-length']);
+    const visit = line.enter(placeOf(req), Number.isFinite(declared) ? declared : maxUpload);
+    if (!visit) {
+      next(
+        new HttpError(
+          503,
+          'SERVER_BUSY',
+          'Other notes are being read right now. Please try again in a few seconds.',
+          undefined,
+          { 'Retry-After': BUSY_RETRY_SECONDS },
+        ),
+      );
+      return;
+    }
+    res.locals.visit = visit;
+    res.once('close', () => visit.done(false));
+    next();
+  };
+  /** Large photos take a lot of memory while they are made smaller: one upload at a time. */
+  const preparing = new Turns();
 
   const upload = createUploadMiddleware({
     maxFiles: config.limits.maxFiles,
@@ -158,15 +217,16 @@ export function processRouter(deps: ProcessRouteDeps): Router {
 
   router.post(
     '/process',
-    perMinute,
+    perMinuteWithoutPlace,
     perDay,
     requireAi,
     sizeCheck,
-    gate.middleware(),
+    enterLine,
+    receiveWithin(UPLOAD_MS),
     upload,
     async (req, res) => {
       const files = (Array.isArray(req.files) ? req.files : []) as UploadedFile[];
-      const prepared = await prepareUpload(files);
+      const visit = res.locals.visit as Visit;
       // The upload is in; nothing is sent until a reader answers, and several may take a turn.
       // Node goes back to the server-wide idle timeout for the next request on this connection.
       res.setTimeout(processSocketTimeoutMs(config));
@@ -179,6 +239,12 @@ export function processRouter(deps: ProcessRouteDeps): Router {
       res.on('close', onClose);
 
       try {
+        const endTurn = await preparing.take(controller.signal).catch(() => {
+          throw aiFailureToHttp(new AiProviderError('aborted', 'Client disconnected'));
+        });
+        const prepared = await prepareUpload(files).finally(endTurn);
+        // The smaller copies are used from here on.
+        for (const file of files) file.buffer = Buffer.alloc(0);
         // Quota left → Gemini (its backups, Cloudflare, Microsoft, then the local reader). None left → the same without Gemini.
         let active: AiProvider = provider!;
         if (!quota.tryConsume()) {
@@ -186,9 +252,13 @@ export function processRouter(deps: ProcessRouteDeps): Router {
           active = deps.localProvider;
         }
         const started = Date.now();
+        visit.started();
         let raw: unknown;
         try {
-          raw = await active.extract(prepared, { signal: controller.signal });
+          raw = await active.extract(prepared, {
+            signal: controller.signal,
+            onBuiltIn: (ahead) => visit.builtIn(ahead),
+          });
         } catch (err) {
           if (err instanceof AiProviderError) {
             if (err.kind !== 'aborted') {
@@ -206,6 +276,7 @@ export function processRouter(deps: ProcessRouteDeps): Router {
             `[process] ${prepared.pages.length} page(s) read in ${Date.now() - started} ms ` +
               `(${data.topics.length} topics, ${data.flashcards.length} cards, ${data.quiz.length} questions)`,
           );
+          visit.done(true);
           res.set('Cache-Control', 'no-store').json({ data });
         } catch (err) {
           if (err instanceof AiOutputError) {

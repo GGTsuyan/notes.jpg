@@ -281,7 +281,7 @@ describe('Microsoft in the config and the chain', () => {
     const config = loadConfig({ ...both, GEMINI_API_KEY: 'g' });
     const backups = { cloudflare: named('cloudflare'), microsoft: named('microsoft') };
     expect(createDefaultProvider(config, named('local'), log, backups)!.name).toBe(
-      'gemini>gemini>gemini>cloudflare>microsoft>local',
+      'gemini>gemini>gemini>gemini-next-minute>cloudflare>microsoft>local',
     );
     expect(createAfterQuotaProvider(config, backups, named('local'), log)!.name).toBe(
       'cloudflare>microsoft>local',
@@ -293,7 +293,7 @@ describe('Microsoft in the config and the chain', () => {
       'microsoft>local',
     );
     expect(createDefaultProvider(loadConfig({ GEMINI_API_KEY: 'g' }), null, log)!.name).toBe(
-      'gemini>gemini>gemini',
+      'gemini>gemini>gemini>gemini-next-minute',
     );
   });
 

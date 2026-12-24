@@ -7,17 +7,17 @@ import {
   processNotes,
 } from '../src/lib/api';
 import { sampleStudyData } from './fixtures/studyData';
-import { jsonResponse, makeFile } from './helpers';
+import { jsonResponse, makeFile, withFreeLine } from './helpers';
 
 const files = [makeFile('a.jpg', 'image/jpeg'), makeFile('b.pdf', 'application/pdf')];
 
 async function failWith(response: Response | Error) {
   const fetchImpl = vi.fn(async () => {
     if (response instanceof Error) throw response;
-    return response;
+    return response.clone(); // a lost turn is tried again
   });
   try {
-    await processNotes(files, { fetchImpl: fetchImpl as unknown as typeof fetch });
+    await processNotes(files, { fetchImpl: withFreeLine(fetchImpl as unknown as typeof fetch) });
   } catch (err) {
     return err as ApiError;
   }
@@ -33,7 +33,7 @@ describe('processNotes', () => {
     );
     const phases: string[] = [];
     const data = await processNotes(files, {
-      fetchImpl: fetchImpl as unknown as typeof fetch,
+      fetchImpl: withFreeLine(fetchImpl as unknown as typeof fetch),
       onPhase: (p) => phases.push(p),
     });
     expect(data.title).toBe('Biology Notes: Cells');

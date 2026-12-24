@@ -28,6 +28,10 @@ export const API_ERROR_CODES = [
   'SERVER_BUSY',
   /** Building an export took longer than EXPORT_TIMEOUT_MS (503). */
   'EXPORT_TIMEOUT',
+  /** So many people are waiting that nobody else can join the line (503 + Retry-After). */
+  'LINE_FULL',
+  /** The place in line is unknown: used, expired, or the server restarted (404). Join again. */
+  'PLACE_GONE',
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
@@ -48,6 +52,30 @@ export interface ApiErrorBody {
     details?: unknown;
   };
 }
+
+/** Request header of `POST /api/process` with the id of a place in line whose turn it is. */
+export const PLACE_HEADER = 'X-Queue-Place';
+
+/** `POST /api/queue` and `GET /api/queue/:id`: a place in line for reading notes (D108). */
+export const QueueStatusSchema = z.discriminatedUnion('state', [
+  z.object({
+    id: z.string().min(1).max(100),
+    state: z.literal('waiting'),
+    /** 1 = next. */
+    position: z.number().int().min(1),
+    waitSeconds: z.number().min(0),
+  }),
+  /** Send the pages now. */
+  z.object({ id: z.string().min(1).max(100), state: z.literal('ready') }),
+  /** The pages are being read; `ahead` is set when the built-in reader has them. */
+  z.object({
+    id: z.string().min(1).max(100),
+    state: z.literal('reading'),
+    ahead: z.number().int().min(0).optional(),
+    waitSeconds: z.number().min(0).optional(),
+  }),
+]);
+export type QueueStatus = z.infer<typeof QueueStatusSchema>;
 
 export const HealthResponseSchema = z.object({
   status: z.literal('ok'),

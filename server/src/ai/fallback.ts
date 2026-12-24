@@ -15,6 +15,8 @@ export interface ChainLink {
   remote: boolean;
   /** Links with the same family share a vendor's recitation check (skipped after a recitation stop). */
   family?: string;
+  /** Asked right before its turn: the reason to go straight to the next link, or null (D109). */
+  skip?: () => AiProviderError | null;
 }
 
 /**
@@ -29,6 +31,7 @@ export interface ChainLink {
  *   answers after that, this is the failure reported, not the last reader's own.
  * - Once `remoteBudgetMs` has passed, no further `remote` provider is started (D98): one that is
  *   already running keeps its own timeout, so the whole wait stays bounded.
+ * - A link that asks to be skipped (its free minute is full) is passed over without a call.
  * - Every other failure moves on to the next provider.
  */
 export class FallbackProvider implements AiProvider {
@@ -50,10 +53,15 @@ export class FallbackProvider implements AiProvider {
     let last: AiProviderError | undefined;
     let recitation: AiProviderError | undefined;
     const recitedFamilies = new Set<string>();
-    for (const [i, { provider, remote, family }] of this.providers.entries()) {
+    for (const [i, { provider, remote, family, skip }] of this.providers.entries()) {
       if (remote && i > 0 && this.clock() - started >= this.remoteBudgetMs) skipRemote = true;
       if (skipRemote && remote) continue;
       if (family !== undefined && recitedFamilies.has(family)) continue;
+      const passed = skip?.();
+      if (passed) {
+        last ??= passed;
+        continue;
+      }
       try {
         const result = await provider.extract(input, options);
         if (i > 0) this.logger.warn(`[process] answered by ${provider.name}`);
