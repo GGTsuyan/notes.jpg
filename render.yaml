@@ -37,7 +37,7 @@ services:
       - key: EXPORT_QUEUE
         value: "20"
       - key: DAILY_QUOTA
-        value: "400"
+        value: "800"
       - key: AI_PER_IP_PER_DAY
         value: "60"
       - key: RATE_LIMIT_PER_MIN

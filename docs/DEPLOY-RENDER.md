@@ -13,7 +13,7 @@ required to create one: check at sign-up, and **stop if it asks for a card** (th
 1. Put the project on GitHub (public or private repo, without any `.env*` file; they are git-ignored).
 2. https://render.com > New > *Web Service* > connect the repo > Language **Docker** > Instance type **Free**.
 3. Environment variables: `GEMINI_API_KEY` (mark it secret), `TRUST_PROXY=1`, `MAX_UPLOAD_MB=50`, `MAX_FILE_MB=20`,
-   `MAX_FILES=5`, `EXPORT_QUEUE=20`, `DAILY_QUOTA=400`, `AI_PER_IP_PER_DAY=60`, `RATE_LIMIT_PER_MIN=40`.
+   `MAX_FILES=5`, `EXPORT_QUEUE=20`, `DAILY_QUOTA=800`, `AI_PER_IP_PER_DAY=60`, `RATE_LIMIT_PER_MIN=40`.
    After changing `render.yaml`, check that the values in the Render dashboard match it. Render sets `PORT` itself; the server reads it.
 4. Health check path: `/api/health`. Deploy. Open the `.onrender.com` URL.
 5. Update: push to GitHub; Render redeploys. See PRIVACY.md and LIMITATIONS.md.
